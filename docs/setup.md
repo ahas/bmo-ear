@@ -105,7 +105,7 @@ after the change.
 - A call by hand, with the tool placed:
 
   ```sh
-  bmo pocket tool call bmo/transcribe '{"path":"/tmp/voice.ogg"}'
+  bmo pocket tool call ear/listen '{"path":"/tmp/voice.ogg"}'
   ```
 
 - A call by hand, from a checkout, without the tool host:

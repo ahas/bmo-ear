@@ -17,8 +17,8 @@ there and removed; the transcript comes back as text.
 | `docs/` | What the tool does (`design.md`) and how one installation is set up (`setup.md`) |
 
 At the root stand the tool's manifest (`tool.toml`), the card master's declaration (`ear.card.toml`),
-the entry's schemas, the executable (`ear-tool.py`), the tool host's Python helper (`bmo_tool.py`),
-the adapter (`adapter.py`) and the testbed declaration (`testbed.toml`).
+the entry's schemas and manual (`manual.md`), the executable (`ear-tool.py`), the tool host's Python
+helper (`bmo_tool.py`), the adapter (`adapter.py`) and the testbed declaration (`testbed.toml`).
 
 ## Building and testing
 

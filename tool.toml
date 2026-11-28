@@ -15,7 +15,8 @@ timeout = 900
 namespace = "ear"
 name = "listen"
 title = "Listen"
-description = "Take a saved voice file down as Korean text, transcribed on a GPU node through its card arbiter, and answer with what was heard."
+description = "Transcribe a saved voice file on a GPU node and answer with what was said."
+manual = "manual.md"
 input = "transcribe.json"
 output = "transcribed.json"
 hints = { open_world = true }
