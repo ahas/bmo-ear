@@ -8,12 +8,30 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 
+def repository_folder(root: Path) -> str:
+    """The folder the repository was cloned into, which is what the tool and the testbed name
+    themselves by. A plain checkout is its own folder; a linked worktree holds a pointer to the
+    main checkout's git dir, and the folder standing before that git dir is the repository's own.
+    The guard therefore holds in every checkout of the repository, its main one and a support one
+    alike."""
+    pointer = root / ".git"
+    if not pointer.is_file():
+        return root.name
+
+    pointed = Path(pointer.read_text(encoding="utf-8").removeprefix("gitdir:").strip())
+    parts = pointed.parts
+    if ".git" in parts and parts.index(".git") > 0:
+        return parts[parts.index(".git") - 1]
+
+    return pointed.parent.name
+
+
 class ManifestTest(unittest.TestCase):
     def setUp(self):
         self.manifest = tomllib.loads((ROOT / "tool.toml").read_text(encoding="utf-8"))
 
     def test_the_tool_is_named_by_its_folder(self):
-        self.assertEqual(self.manifest["tool"]["name"], ROOT.name)
+        self.assertEqual(self.manifest["tool"]["name"], repository_folder(ROOT))
 
     def test_the_tool_reads_by_the_hosts_protocol(self):
         tool = self.manifest["tool"]
@@ -51,7 +69,7 @@ class ManifestTest(unittest.TestCase):
 
     def test_the_testbed_runs_the_same_suite(self):
         declaration = tomllib.loads((ROOT / "testbed.toml").read_text(encoding="utf-8"))
-        self.assertEqual(declaration["name"], ROOT.name)
+        self.assertEqual(declaration["name"], repository_folder(ROOT))
         self.assertEqual(declaration["test"]["languages"], [])
         self.assertEqual(declaration["check"]["quick"], ["korean"])
         self.assertEqual(declaration["check"]["korean_ledger"], "korean-ledger.json")
