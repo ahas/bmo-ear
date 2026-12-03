@@ -23,7 +23,8 @@ def heard(call: bmo_tool.Call) -> dict:
     if not data_root:
         data_root = str(Path.home() / ".local/share/bmo/data")
     try:
-        answer = transcribe(path, data_root)
+        # The record says whose account the file is heard for, which decides how far a path reaches.
+        answer = transcribe(path, data_root, call.session)
     except CallError as why:
         return bmo_tool.failure(str(why))
     return bmo_tool.structured(answer)

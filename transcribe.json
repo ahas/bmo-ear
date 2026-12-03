@@ -2,7 +2,7 @@
   "additionalProperties": false,
   "properties": {
     "path": {
-      "description": "The saved voice file's path on this machine, as the message's note names it.",
+      "description": "The absolute path of the saved voice file on this machine, as the message's note names it. Where the call acts for an account that is not the platform administrator's, the file stands in a folder of that account's own: its home, its own work folder, or a room it stands in.",
       "type": "string"
     }
   },

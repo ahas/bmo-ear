@@ -1,13 +1,15 @@
-"""One call: the file checked, carried, run on the node, and the answer read."""
+"""One call: the file judged and checked, carried, run on the node, and the answer read."""
 
+import os
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from ear import demand, node
+from ear import demand, ground, node
 from ear.call import CallError, transcribe
+from ear.ground import OUTSIDE
 from ear.settings import Arbiter, Engine, Hub, Place, Settings, SettingsError
 
 SETTINGS = Settings(
@@ -104,6 +106,65 @@ class CallTest(unittest.TestCase):
         with self.assertRaises(CallError) as raised:
             transcribe(str(self.root), self.root)
         self.assertIn("not a file", str(raised.exception))
+
+    def turn_record(self) -> dict:
+        """A call acting for an account, naming the receiver it is to ask, so the ground is read from the
+        test alone and nothing of the machine the tests run on is reached."""
+        return {
+            "ownerAccount": "60",
+            "variables": {
+                "BMO_TURN_AGENT": "agent-a",
+                "RECEIVER_ADDRESS": "http://127.0.0.1:7441",
+                "RECEIVER_TOKEN": "a-token",
+            },
+        }
+
+    def test_a_file_beyond_the_callers_ground_asks_no_card(self):
+        """The ground is read and the path judged before anything else is opened or spent."""
+        answer = {"account": 60, "administrator": False, "folders": [str(self.root / "own")]}
+        outside = self.root / "someone-else"
+        outside.mkdir()
+        named = outside / "theirs.ogg"
+        named.write_bytes(b"what the owner said")
+
+        with mock.patch.dict(os.environ, {"BMO_TASK_LOCKED": ""}):
+            with mock.patch("ear.ground.acting_account", return_value=answer):
+                with self.assertRaises(CallError) as raised:
+                    transcribe(str(named), self.root, self.turn_record(), demands=self.demands)
+
+        self.assertEqual(str(raised.exception), OUTSIDE)
+        self.assertEqual(self.demands.asked, [], "no demand was laid for a file the caller may not read")
+        self.assertEqual(self.demands.swept, 0, "the ledger of demands was not even read")
+        self.assertEqual(named.read_bytes(), b"what the owner said", "nothing of it was read")
+        self.mocks[0].assert_not_called()
+        node.make_room.assert_not_called()
+        self.run_mock.assert_not_called()
+
+    def test_a_file_of_the_callers_own_folder_is_carried_where_it_stands(self):
+        """What the node is handed is the place the judged file stands at, not the word the call used."""
+        answer = {"account": 60, "administrator": False, "folders": [str(self.root)]}
+        self.run_mock.return_value = completed(stdout='{"transcript": "x"}\n')
+
+        with mock.patch.dict(os.environ, {"BMO_TASK_LOCKED": ""}):
+            with mock.patch("ear.ground.acting_account", return_value=answer):
+                transcribe(str(self.voice), self.root, self.turn_record(), demands=self.demands)
+
+        self.assertEqual(node.carried_name.call_args.args[0], self.voice.resolve())
+        self.assertEqual(node.upload.call_args.args[2], self.voice.resolve())
+
+    def test_a_call_that_hears_nothing_of_its_ground_is_refused(self):
+        """A ground no unit could answer is refused before the settings are read, and asks no card."""
+        with mock.patch.dict(os.environ, {"BMO_TASK_LOCKED": ""}):
+            with mock.patch(
+                "ear.ground.acting_account",
+                side_effect=ground.GroundError(f"{ground.UNKNOWN}: the receiver did not answer"),
+            ):
+                with self.assertRaises(CallError) as raised:
+                    transcribe(str(self.voice), self.root, self.turn_record(), demands=self.demands)
+
+        self.assertIn(ground.UNKNOWN, str(raised.exception))
+        self.assertEqual(self.demands.asked, [])
+        self.mocks[0].assert_not_called()
 
     def test_settings_that_do_not_read(self):
         with mock.patch("ear.call.read", side_effect=SettingsError("no file")):

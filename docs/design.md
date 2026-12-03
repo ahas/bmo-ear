@@ -4,7 +4,8 @@
 
 - One tool entry, `ear/listen`, answering with what is said in a voice file.
 - Its argument is the path of a saved voice file on the machine the caller runs on: the message-file
-  store's copy of a voice message, or any other file the caller may read.
+  store's copy of a voice message, or any other voice file that stands where this call may read it
+  (「Whose file it hears」).
 - The answer is the transcript as text, in the language the installation names, Korean where it names
   none, with the device it was read on.
 - The tool host places the tool and hands each call to the executable; the entry is shown to a session
@@ -13,6 +14,36 @@
   on each refusal; the tool host hands it to a session with the entry.
 - The entry is unbounded: a call waits for its card as long as that takes and ends when it answers or its
   caller goes away, never on a measure of time.
+
+## Whose file it hears
+
+- **The named file is opened beneath the ground of the account the call acts for:** the folders the
+  receiver answers for that supervisor at `GET /acting-account` — its own home, the work folder of each
+  agent of its own, and the kept files, the pictures and the outbox of every room it stands in. The way
+  down from one of those folders is walked by holding every folder of it and refusing a link at each
+  step, so nothing outward is followed, a link laid inside one of those folders leads nowhere out, `..`
+  climbs nothing, and the file judged is the file heard: what the node is handed is the place the opened
+  file stands at.
+- **A path beyond that ground is refused in one sentence**, `path-outside: the path is not one of the
+  caller's own`, which says nothing of whether the file stands: another account's file, the machine
+  owner's file and a file that is nowhere are answered alike, and so is a link standing inside the
+  caller's own folder that leads out of it. A path the ground does reach answers the file's own reason:
+  it does not stand, it is no file, it will not open.
+- **Three hands keep the machine whole** and name a file the tool reads as it always did, with nothing
+  asked of any unit: a call acting for no account (a person's own step on this machine), a run carrying
+  the job runner's marker, and an account the receiver answers as the platform administrator's.
+- **Nothing is spent before the ground is read, and the folders are never taken from the call's own
+  words:** no card is asked and no demand laid for a file the caller may not read. Where no unit can
+  answer which folders are the account's own — no turn's supervisor named, no receiver named anywhere
+  the call reads, a receiver that refuses, or an answer naming no folder — the call is refused
+  `ground-unknown` rather than reaching the machine.
+- **The receiver is found as a placed tool finds a unit:** the call's own record names it first, then the
+  environment the host handed, then `env/receiver.env` under the data root, whose values are read as
+  they stand (`RECEIVER_ADDRESS`, `RECEIVER_TOKEN`). It is asked once, for the turn's supervisor, and
+  what it answers is a list of folders, never a path the call offered.
+- **The opening is read again here, on the standard library alone.** This repository stands on its own,
+  so the rule every tool that takes a path of this machine shares is realised in this one on the same
+  terms: the same ground, the same one sentence, and the same refusal of every step out of the ground.
 
 ## Where it listens
 
@@ -78,6 +109,8 @@
 - Every way the tool can fail is answered as an error whose text is the reason, and the answer never
   carries an empty transcript in place of one:
   - a missing or unreadable file;
+  - a file beyond the folders that are the caller's own (`path-outside`, 「Whose file it hears」);
+  - a ground no unit could answer (`ground-unknown`), which asks no card;
   - a missing or unreadable settings file;
   - a node that cannot be reached, or a file that could not be carried to it;
   - a card master that places the service on no node, or refuses the demand;
@@ -91,9 +124,9 @@
 ## The tool's side and the node's side
 
 - This machine runs a small tool with the standard library and the tool host's Python helper, which
-  the build places beside the executable: it reads the settings, checks the file, asks the master for
-  the card, carries the file to the granted node, runs the node's command, gives the card back, and
-  answers what came back.
+  the build places beside the executable: it reads whose file the call may hear, judges the named path
+  against that ground, reads the settings, asks the master for the card, carries the file to the granted
+  node, runs the node's command, gives the card back, and answers what came back.
 - The node runs one Python program in the installation's virtual environment, where `faster-whisper`
   and its weights stand. The program loads the model only after the card is its turn's, so nothing of
   it rests on another occupant's card.

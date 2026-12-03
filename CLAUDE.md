@@ -10,8 +10,10 @@ and answers with its transcript, transcribed on a GPU node through the node's ca
   placed tool's build is handed no path into another repository.
 - **It is met only through its documented contract:** the `ear/listen` entry, its input and output
   schemas, and the card service's adapter.
-- **It knows nothing of its callers.** A room, a session or an agent is not in its code or documents;
-  the caller names a file and reads the transcript.
+- **It knows no caller beyond the ground of a path.** It sends nothing into a room and asks nothing of a
+  person: what it reads of a call is whose account it acts for and which folders are that account's own,
+  so that a file of somebody else is refused (docs/design.md, 「Whose file it hears」). No room, agent or
+  person is named in its code or documents.
 
 ## The documents come first
 

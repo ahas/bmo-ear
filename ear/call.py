@@ -1,6 +1,10 @@
-"""One call of the listening tool (docs/design.md): a card asked of the card master, the saved voice file
-carried to the node the card is granted on, transcribed there on that card, the transcript answered
-back, and the card given back however the call ends.
+"""One call of the listening tool (docs/design.md): the saved voice file judged against the ground of the
+hand that named it, a card asked of the card master, the file carried to the node the card is granted on,
+transcribed there on that card, the transcript answered back, and the card given back however the call
+ends.
+
+Nothing is spent on a file the caller may not read: the ground is read and the path judged before the
+settings are opened and before any demand is laid (docs/design.md, 「Whose file it hears」).
 
 Every failure is raised as `CallError` carrying the reason. Nothing here answers an empty transcript
 for a run that failed, and nothing falls back to the CPU, to another machine or to another occupant's
@@ -10,10 +14,9 @@ name.
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 
-from . import demand, node
+from . import demand, ground, node
 from .settings import Settings, SettingsError, read
 
 
@@ -21,19 +24,13 @@ class CallError(Exception):
     """The file could not be heard, with the reason the answer carries."""
 
 
-def _checked_file(path_text: str) -> Path:
-    if not isinstance(path_text, str) or not path_text.strip():
-        raise CallError("the call names no voice file path")
-    path = Path(path_text).expanduser()
-    if not path.is_absolute():
-        raise CallError(f"the voice file's path {path_text!r} is not absolute")
-    if not path.exists():
-        raise CallError(f"the voice file {path} does not stand")
-    if not path.is_file():
-        raise CallError(f"the path {path} is not a file")
-    if not os.access(path, os.R_OK):
-        raise CallError(f"the voice file {path} cannot be read")
-    return path
+def _heard_from(path_text: str, session: dict | None, data_root: str | Path) -> Path:
+    """The voice file the call named, opened beneath the ground of the hand that named it and answered as the
+    place it stands at. A hand keeping the machine whole is answered where its own words point, as it was."""
+    try:
+        return ground.Ground.of(session, data_root).checked(path_text)
+    except ground.GroundError as why:
+        raise CallError(str(why)) from why
 
 
 def _program_words(settings: Settings, remote: str) -> list[str]:
@@ -132,9 +129,16 @@ def _on_node(settings: Settings, node_name: str, path: Path, remote: str):
         node.remove_copy(settings, node_name, remote)
 
 
-def transcribe(path_text: str, data_root: str | Path, demands: demand.Demands | None = None) -> dict:
-    """What is said in one voice file, transcribed on the node the card master grants a card on."""
-    path = _checked_file(path_text)
+def transcribe(
+    path_text: str,
+    data_root: str | Path,
+    session: dict | None = None,
+    demands: demand.Demands | None = None,
+) -> dict:
+    """What is said in one voice file the caller may read, transcribed on the node the card master grants a
+    card on. `session` is the record the tool host handed the call, which says whose account may be heard
+    from where."""
+    path = _heard_from(path_text, session, data_root)
     try:
         settings = read(data_root)
     except SettingsError as why:
