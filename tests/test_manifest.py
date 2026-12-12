@@ -1,9 +1,14 @@
 """The manifest, the schemas and the card declaration, held to their shape."""
 
 import json
+import os
+import subprocess
+import tempfile
 import tomllib
 import unittest
 from pathlib import Path
+
+from ear.identity import Identity
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -76,6 +81,22 @@ class ManifestTest(unittest.TestCase):
         steps = declaration["check"]["step"]
         self.assertEqual(len(steps), 1)
         self.assertEqual(steps[0]["command"], self.manifest["tool"]["check"])
+
+    def test_a_deployment_makes_the_key_and_then_places_the_tool(self):
+        deploy = tomllib.loads((ROOT / "testbed.toml").read_text(encoding="utf-8"))["deploy"]
+        self.assertEqual(deploy["units"], [])
+        key, place = deploy["step"]
+        self.assertEqual((key["id"], key["phase"]), ("identity", "before-flip"))
+        self.assertEqual((place["id"], place["phase"]), ("place-tool", "after-health"))
+        self.assertIn('bmo-pocket" put . --allow room.tools', place["command"])
+
+        with tempfile.TemporaryDirectory() as root:
+            made = []
+            for _ in range(2):
+                subprocess.run(["sh", "-c", key["command"]], env=dict(os.environ, BMO_DATA_DIR=root), check=True)
+                made.append(Identity(root, "a unit").key)
+        self.assertTrue(made[0].startswith("sk-bmo-"), made)
+        self.assertEqual(made[0], made[1], "a key that stands is left as it is")
 
     def test_the_card_declaration(self):
         card = tomllib.loads((ROOT / "ear.card.toml").read_text(encoding="utf-8"))

@@ -30,6 +30,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
+from .identity import Identity
+
 # How long the master is asked to hold a waiting demand's answer open before the call asks again. It
 # paces the asking and ends nothing.
 HOLD_MS = 60_000
@@ -151,24 +153,27 @@ _OPENER = urllib.request.build_opener(_ProbedHandler, _ProbedSecureHandler)
 class Master:
     """The card master's demand routes, at one address."""
 
-    def __init__(self, address: str):
+    def __init__(self, address: str, identity: Identity | None = None):
         self.address = address.rstrip("/")
+        self.identity = identity or Identity(None, "the card master")
 
     def _request(self, method: str, path: str, body: dict | None = None) -> tuple[int, dict | None]:
         data = json.dumps(body).encode("utf-8") if body is not None else None
-        request = urllib.request.Request(
-            self.address + path,
-            data=data,
-            method=method,
-            headers={"content-type": "application/json"} if data is not None else {},
-        )
-        try:
-            with _OPENER.open(request) as answer:
-                status, read = answer.status, answer.read()
-        except urllib.error.HTTPError as why:
-            status, read = why.code, why.read()
-        except (urllib.error.URLError, OSError, ValueError) as why:
-            raise _Unreached(f"the card master at {self.address} was not reached: {why}") from why
+
+        def send(bearer: str | None) -> tuple[int, bytes]:
+            headers = {"content-type": "application/json"} if data is not None else {}
+            if bearer:
+                headers["authorization"] = f"Bearer {bearer}"
+            request = urllib.request.Request(self.address + path, data=data, method=method, headers=headers)
+            try:
+                with _OPENER.open(request) as answer:
+                    return answer.status, answer.read()
+            except urllib.error.HTTPError as why:
+                return why.code, why.read()
+            except (urllib.error.URLError, OSError, ValueError) as why:
+                raise _Unreached(f"the card master at {self.address} was not reached: {why}") from why
+
+        status, read = self.identity.ask(send)
         if status >= 500:
             raise _Unreached(f"the card master at {self.address} answered {status}")
         if not read.strip():
@@ -362,8 +367,10 @@ class Demands:
         said: Callable[[str], None] = _said_to_log,
         hold_ms: int = HOLD_MS,
         pause_s: float = PAUSE_S,
+        identity: Identity | None = None,
     ):
         self.address = address
+        self.identity = identity
         self.folder = Path(folder)
         self.sleep = sleep
         self.said = said
@@ -412,7 +419,7 @@ class Demands:
                 entry.close(remove=given)
 
     def _give_back_left(self, fields: dict) -> bool:
-        master = Master(str(fields.get("address") or self.address))
+        master = Master(str(fields.get("address") or self.address), self.identity)
         try:
             demand_id = fields.get("id")
             if fields.get("lost") or not demand_id:
@@ -430,7 +437,7 @@ class Demands:
         """A demand for one card of the service, asked of the master and entered in the ledger."""
         entry = self._held_entry(WORK_PREFIX + uuid.uuid4().hex)
         held = Held(
-            Master(self.address),
+            Master(self.address, self.identity),
             entry,
             service,
             ref,

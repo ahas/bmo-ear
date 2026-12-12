@@ -29,6 +29,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from .identity import Identity
+
 # The turn variable naming the supervisor the turn is, which the receiver answers a ground for.
 AGENT_VARIABLE = "BMO_TURN_AGENT"
 
@@ -98,7 +100,7 @@ def env_file(path: Path) -> dict[str, str]:
     return kept
 
 
-def receiver_of(session: dict, data_root: str | Path) -> tuple[str, str] | None:
+def receiver_of(session: dict, data_root: str | Path) -> tuple[str, str | None] | None:
     """The receiver's boundary, as a placed tool finds it: the record's variables, then the environment, then
     this file under the call's data root."""
     kept = env_file(Path(data_root) / RECEIVER_FILE)
@@ -110,25 +112,29 @@ def receiver_of(session: dict, data_root: str | Path) -> tuple[str, str] | None:
         from_file = str(kept.get(name) or "").strip()
         return from_file or None
 
-    address, token = named(RECEIVER_ADDRESS), named(RECEIVER_TOKEN)
-    if address and token:
-        return address, token
+    address = named(RECEIVER_ADDRESS)
+    if address:
+        return address, named(RECEIVER_TOKEN)
     return None
 
 
-def acting_account(address: str, token: str, agent: str) -> dict:
+def acting_account(address: str, token: str | None, agent: str, identity: Identity) -> dict:
     """The receiver's answer for one supervisor: whose account it acts as and which folders are that account's
     own."""
     base = address.rstrip("/")
     asked = f"{base}/acting-account?supervisor={urllib.parse.quote(agent, safe='')}"
-    request = urllib.request.Request(asked, headers={"Authorization": f"Bearer {token}"})
-    try:
-        with urllib.request.urlopen(request) as answer:
-            read, status = answer.read(), answer.status
-    except urllib.error.HTTPError as why:
-        read, status = why.read(), why.code
-    except (urllib.error.URLError, http.client.HTTPException, OSError) as why:
-        raise GroundError(f"{UNKNOWN}: the receiver did not answer: {why}") from why
+
+    def send(bearer: str | None) -> tuple[int, bytes]:
+        headers = {"Authorization": f"Bearer {bearer}"} if bearer else {}
+        try:
+            with urllib.request.urlopen(urllib.request.Request(asked, headers=headers)) as answer:
+                return answer.status, answer.read()
+        except urllib.error.HTTPError as why:
+            return why.code, why.read()
+        except (urllib.error.URLError, http.client.HTTPException, OSError) as why:
+            raise GroundError(f"{UNKNOWN}: the receiver did not answer: {why}") from why
+
+    status, read = identity.ask(send, token)
 
     try:
         answered = json.loads(read.decode())
@@ -215,14 +221,15 @@ class Ground:
             )
 
         boundary = receiver_of(session, data_root)
-        if boundary is None:
+        identity = Identity(data_root, "the receiver")
+        if boundary is None or not (boundary[1] or identity.key):
             raise GroundError(
                 f"{UNKNOWN}: the receiver is named nowhere this call reads, so whose folders are the caller's "
                 f"own cannot be read; it stands in {RECEIVER_FILE} under the data root, or in "
                 f"{RECEIVER_ADDRESS} and {RECEIVER_TOKEN}"
             )
 
-        return cls.standing(acting_account(boundary[0], boundary[1], agent), agent)
+        return cls.standing(acting_account(boundary[0], boundary[1], agent, identity), agent)
 
     @classmethod
     def standing(cls, answered: dict, agent: str) -> "Ground":

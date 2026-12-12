@@ -89,14 +89,15 @@ The adapter's `install` verb builds it on the node:
 ## The tool host
 
 The tool host places this repository and serves its entry to the sessions whose record holds the
-capability the entry asks for:
+capability the entry asks for. A deployment of the repository, as `testbed.toml` declares it, makes
+ear's identity key at `env/identity/ear.token` under the data root where none stands, and then places
+the tool:
 
 ```sh
 bmo pocket put . --allow room.tools
 ```
 
-The host reads the manifest at the next call; no restart is needed. An upgrade is the same command
-after the change.
+The host reads the manifest at the next call; no restart is needed.
 
 ## Checking an installation
 

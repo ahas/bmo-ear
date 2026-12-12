@@ -39,11 +39,21 @@
   `ground-unknown` rather than reaching the machine.
 - **The receiver is found as a placed tool finds a unit:** the call's own record names it first, then the
   environment the host handed, then `env/receiver.env` under the data root, whose values are read as
-  they stand (`RECEIVER_ADDRESS`, `RECEIVER_TOKEN`). It is asked once, for the turn's supervisor, and
-  what it answers is a list of folders, never a path the call offered.
+  they stand (`RECEIVER_ADDRESS`, `RECEIVER_TOKEN`). It is asked once, for the turn's supervisor, under
+  the credential 「The key it calls under」 names, and what it answers is a list of folders, never a path the call offered.
 - **The opening is read again here, on the standard library alone.** This repository stands on its own,
   so the rule every tool that takes a path of this machine shares is realised in this one on the same
   terms: the same ground, the same one sentence, and the same refusal of every step out of the ground.
+
+## The key it calls under
+
+- **The receiver and the card master are asked under ear's identity key,** `env/identity/ear.token` under
+  the data root, as the bearer.
+- **A `401` or `403` to the key is asked once more without it,** the receiver under `RECEIVER_TOKEN` where
+  one is named and the card master with no credential, and that answer stands. The retry is said once in the
+  log, with no credential in the line.
+- **Where no key stands,** the receiver is asked under `RECEIVER_TOKEN` and the card master with no
+  credential.
 
 ## Where it listens
 

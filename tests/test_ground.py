@@ -17,6 +17,7 @@ from ear.ground import OUTSIDE, UNKNOWN, Ground, GroundError
 
 ACCOUNT = "60"
 AGENT = "agent-a"
+KEY = "the-key"
 
 # Nothing of the machine the tests run on is let into a call: every name the ground reads is set to nothing
 # here, so each test names its own ground and its own receiver.
@@ -35,11 +36,17 @@ class StandInReceiver(BaseHTTPRequestHandler):
     answered: dict = {}
     status = 200
     asked: list[str] = []
+    # The status a request under the key is answered with, where the key is refused.
+    key_status: int | None = None
+    bearers: list[str | None] = []
 
     def do_GET(self):
         type(self).asked.append(self.path)
+        bearer = self.headers.get("Authorization")
+        type(self).bearers.append(bearer)
+        refused = type(self).key_status if bearer == f"Bearer {KEY}" else None
         body = json.dumps(type(self).answered).encode()
-        self.send_response(type(self).status)
+        self.send_response(refused or type(self).status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -59,6 +66,8 @@ def receiver_answering(answer: dict, status: int = 200) -> tuple[str, HTTPServer
     StandInReceiver.answered = answer
     StandInReceiver.status = status
     StandInReceiver.asked = []
+    StandInReceiver.key_status = None
+    StandInReceiver.bearers = []
     server = HTTPServer(("127.0.0.1", 0), StandInReceiver)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return f"http://127.0.0.1:{server.server_address[1]}", server, StandInReceiver.asked
@@ -247,6 +256,35 @@ class GroundTest(unittest.TestCase):
             Ground.of({"ownerAccount": ACCOUNT, "variables": {"BMO_TURN_AGENT": AGENT}}, nowhere)
         self.assertTrue(str(raised.exception).startswith(UNKNOWN), str(raised.exception))
         self.assertIn("receiver", str(raised.exception))
+
+    def asked_under_a_key(self, key_status: int | None, token: bool = True) -> list[str | None]:
+        """The bearers the receiver heard from one call whose data root holds ear's key."""
+        address, server, _ = receiver_answering(self.folders.answer())
+        self.addCleanup(close, server)
+        StandInReceiver.key_status = key_status
+        root = self.data_root(address)
+        if not token:
+            (root / "env" / "receiver.env").write_text(f"RECEIVER_ADDRESS={address}\n", encoding="utf-8")
+        (root / "env" / "identity").mkdir()
+        (root / "env" / "identity" / "ear.token").write_text(f"{KEY}\n", encoding="utf-8")
+        record = {"ownerAccount": ACCOUNT, "variables": {"BMO_TURN_AGENT": AGENT}}
+        try:
+            Ground.of(record, root)
+        except GroundError as why:
+            self.assertTrue(str(why).startswith(UNKNOWN), str(why))
+        return StandInReceiver.bearers
+
+    def test_the_receiver_is_asked_under_ears_key_first(self):
+        self.assertEqual(self.asked_under_a_key(None), [f"Bearer {KEY}"])
+
+    def test_a_refused_key_is_asked_once_more_under_the_receivers_token(self):
+        for status in (401, 403):
+            self.assertEqual(self.asked_under_a_key(status), [f"Bearer {KEY}", "Bearer a#token$value"], status)
+        self.assertEqual(self.asked_under_a_key(403, token=False), [f"Bearer {KEY}", None])
+
+    def test_any_other_answer_to_the_key_is_final(self):
+        for status in (404, 500):
+            self.assertEqual(self.asked_under_a_key(status), [f"Bearer {KEY}"], status)
 
     def data_root(self, address: str) -> Path:
         """A data root naming the stand-in receiver in its own env file, the way a placed tool finds one."""

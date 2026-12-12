@@ -15,6 +15,7 @@ from urllib.parse import urlparse
 
 from ear import demand
 from ear.call import CallError, transcribe
+from ear.identity import Identity
 
 SETTINGS_TEXT = (Path(__file__).resolve().parent / "settings-example.toml").read_text(encoding="utf-8")
 
@@ -37,6 +38,9 @@ class StandInMaster:
         self.forget_after_reads = None
         self.granted_node = "node-b"
         self.reads = 0
+        # The status a request under the key is answered with, where the key is refused.
+        self.key_status = None
+        self.bearers = []
         master = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -52,19 +56,27 @@ class StandInMaster:
                 self.end_headers()
                 self.wfile.write(data)
 
+            def refused(self):
+                bearer = self.headers.get("authorization")
+                master.bearers.append(bearer)
+                if bearer is None or master.key_status is None:
+                    return False
+                self.answer(master.key_status, {"code": "refused", "error": "not under this key"})
+                return True
+
             def do_POST(self):
                 length = int(self.headers.get("content-length") or 0)
                 body = json.loads(self.rfile.read(length) or b"{}")
-                status, answer = master.post(self.path, body)
-                self.answer(status, answer)
+                if not self.refused():
+                    self.answer(*master.post(self.path, body))
 
             def do_GET(self):
-                status, answer = master.get(self.path)
-                self.answer(status, answer)
+                if not self.refused():
+                    self.answer(*master.get(self.path))
 
             def do_DELETE(self):
-                status, answer = master.delete(self.path)
-                self.answer(status, answer)
+                if not self.refused():
+                    self.answer(*master.delete(self.path))
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.address = f"http://127.0.0.1:{self.server.server_address[1]}"
@@ -306,6 +318,73 @@ class DemandTest(unittest.TestCase):
         held.give_back()
 
 
+class KeyAtTheMasterTest(unittest.TestCase):
+    """The demand's requests under ear's key, and without it where it is refused."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        key = self.root / "env" / "identity" / "ear.token"
+        key.parent.mkdir(parents=True)
+        key.write_text("the-key\n", encoding="utf-8")
+        self.master = StandInMaster()
+        self.addCleanup(self.master.close)
+        self.said = []
+
+    def heard_from_one_demand(self):
+        demands = demand.Demands(
+            self.master.address,
+            demand.ledger_folder(self.root),
+            sleep=lambda seconds: None,
+            said=lambda line: None,
+            hold_ms=10,
+            identity=Identity(self.root, "the card master", said=self.said.append),
+        )
+        held = demands.ask("ear", "ear listens to a file")
+        held.wait()
+        held.give_back()
+        self.assertEqual(self.master.demands, {})
+        return self.master.bearers
+
+    def test_every_request_goes_under_the_key(self):
+        self.assertEqual(self.heard_from_one_demand(), ["Bearer the-key"] * 3)
+        self.assertEqual(self.said, [])
+
+    def test_a_refused_key_is_asked_once_more_with_no_credential_and_said_once(self):
+        for status in (401, 403):
+            self.master.key_status = status
+            self.master.bearers.clear()
+            self.said.clear()
+            self.assertEqual(self.heard_from_one_demand(), ["Bearer the-key", None] * 3, status)
+            self.assertEqual(self.said, ["the card master refused the key; asked again without it"])
+
+    def test_any_other_answer_to_the_key_is_final(self):
+        identity = Identity(self.root, "the card master")
+        for status in (404, 422):
+            self.master.key_status = status
+            self.master.bearers.clear()
+            with self.assertRaises(demand.DemandError):
+                demand.Master(self.master.address, identity).ask("ear", "ear:listen:a", "a file")
+            self.assertEqual(self.master.bearers, ["Bearer the-key"], status)
+
+    def test_a_left_demand_is_given_back_under_the_key(self):
+        def demands():
+            return demand.Demands(
+                self.master.address,
+                demand.ledger_folder(self.root),
+                said=lambda line: None,
+                identity=Identity(self.root, "the card master"),
+            )
+
+        held = demands().ask("ear", "ear listens to a file")
+        os.close(held.entry.fd)
+        self.master.bearers.clear()
+        demands().sweep()
+        self.assertEqual(self.master.bearers, ["Bearer the-key"])
+        self.assertEqual(self.master.demands, {})
+
+
 class CallOnTheGrantedNodeTest(unittest.TestCase):
     """One call against the stand-in master, the node's road stood in."""
 
@@ -356,6 +435,20 @@ class CallOnTheGrantedNodeTest(unittest.TestCase):
         self.assertEqual(len(self.master.asked("DELETE")), 1)
         self.assertEqual(self.master.demands, {})
         self.assertEqual(list(demand.ledger_folder(self.root).glob("*.json")), [])
+
+    def test_a_call_asks_the_master_under_the_key_its_data_root_holds(self):
+        key = self.root / "env" / "identity" / "ear.token"
+        key.parent.mkdir(parents=True)
+        key.write_text("the-key\n", encoding="utf-8")
+        # A starting service holds the read open, so the call pauses nowhere.
+        self.master._waiting = lambda made: dict(
+            made, state="waiting", cards=[], reason={"code": "starting", "text": "starting"}
+        )
+        heard = subprocess.CompletedProcess([], 0, stdout='{"transcript": "what was said"}\n', stderr="")
+        with mock.patch("ear.node.make_room"), mock.patch("ear.node.upload"), \
+                mock.patch("ear.node.remove_copy"), mock.patch("ear.node.exec_on_node", return_value=heard):
+            transcribe(str(self.voice), self.root)
+        self.assertEqual(set(self.master.bearers), {"Bearer the-key"})
 
     def test_a_failed_run_gives_the_card_back(self):
         failed = subprocess.CompletedProcess([], 1, stdout="", stderr="CUDA out of memory\n")

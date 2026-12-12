@@ -17,6 +17,7 @@ import json
 from pathlib import Path
 
 from . import demand, ground, node
+from .identity import Identity
 from .settings import Settings, SettingsError, read
 
 
@@ -151,7 +152,11 @@ def transcribe(
         raise CallError(str(why)) from why
 
     if demands is None:
-        demands = demand.Demands(settings.arbiter.address, demand.ledger_folder(data_root))
+        demands = demand.Demands(
+            settings.arbiter.address,
+            demand.ledger_folder(data_root),
+            identity=Identity(data_root, "the card master"),
+        )
     try:
         demands.sweep()
         held = demands.ask(settings.place.service, f"ear listens to {name}")
