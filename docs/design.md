@@ -12,8 +12,8 @@
   holding the `room.tools` capability. Nothing of the tool is linked into the host.
 - The entry's manual, `manual.md` beside the manifest, says how it is called, what it answers and what to do
   on each refusal; the tool host hands it to a session with the entry.
-- The entry is unbounded: a call waits for its card as long as that takes and ends when it answers or its
-  caller goes away, never on a measure of time.
+- A call waits for its card as long as that takes and ends when it answers or its caller goes away, never
+  on a measure of time.
 
 ## Whose file it hears
 

@@ -11,7 +11,7 @@ there and removed; the transcript comes back as text.
 
 | Folder | Holds |
 |---|---|
-| `ear/` | The tool's own code: the settings reader, whose file a call may hear, the node's road, and the call that carries a file and answers a transcript |
+| `ear/` | The tool's own code: the settings reader, whose file a call may hear, the key it calls under, the card master's routes, the card held for a call, the node's road, and the call that carries a file and answers a transcript |
 | `node/` | The program the node runs: `faster-whisper` behind one JSON line |
 | `tests/` | Every test, and the example settings they stand on |
 | `docs/` | What the tool does (`design.md`) and how one installation is set up (`setup.md`) |

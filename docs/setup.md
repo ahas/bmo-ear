@@ -116,6 +116,5 @@ The host reads the manifest at the next call; no restart is needed.
     | python3 ear-tool.py
   ```
 
-- The entry is unbounded: a call waits for its card and for the node's turn with no bound, and ends
-  when it answers or its caller goes away. The tool host keeps no timeout for an unbounded entry, the
-  tool's own included.
+- A call waits for its card and for the node's turn with no bound, and ends when it answers or its
+  caller goes away.
