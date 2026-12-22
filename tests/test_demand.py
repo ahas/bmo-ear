@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest import mock
 from urllib.parse import urlparse
 
-from ear import demand
+from ear import demand, master
 from ear.call import transcribe
 from ear.identity import Identity
 from tests.support import EXAMPLE, write_settings
@@ -202,13 +202,13 @@ class DemandTest(unittest.TestCase):
 
     def test_every_request_to_the_master_waits_for_its_answer_on_a_probed_connection(self):
         opened = []
-        probe = demand.keep_probing
+        probe = master.keep_probing
 
         def probed(sock):
             probe(sock)
             opened.append((sock.gettimeout(), sock.getsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE)))
 
-        with mock.patch.object(demand, "keep_probing", side_effect=probed):
+        with mock.patch.object(master, "keep_probing", side_effect=probed):
             held = self.demands().ask("ear", "ear listens to a file")
             held.wait()
             held.give_back()
@@ -261,7 +261,7 @@ class DemandTest(unittest.TestCase):
 
     def test_a_service_placed_on_no_node_is_refused_at_once(self):
         self.master.no_place = True
-        with self.assertRaises(demand.DemandError) as raised:
+        with self.assertRaises(master.DemandError) as raised:
             self.demands().ask("ear", "ear listens to a file")
         self.assertIn("on no node", str(raised.exception))
         self.assertEqual(self.ledger(), [])

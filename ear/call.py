@@ -18,6 +18,7 @@ from pathlib import Path
 
 from . import demand, ground, node
 from .identity import Identity
+from .master import DemandError
 from .said import with_detail
 from .settings import Settings, SettingsError, read
 
@@ -156,7 +157,7 @@ def transcribe(
     try:
         demands.sweep()
         held = demands.ask(settings.place.service, f"ear listens to {name}")
-    except demand.DemandError as why:
+    except DemandError as why:
         raise CallError(str(why)) from why
     except OSError as why:
         raise CallError(f"the ledger of demands could not be kept: {why}") from why
@@ -164,7 +165,7 @@ def transcribe(
     try:
         try:
             node_name = held.wait()
-        except demand.DemandError as why:
+        except DemandError as why:
             raise CallError(str(why)) from why
         ran = _on_node(settings, node_name, path, remote)
     finally:

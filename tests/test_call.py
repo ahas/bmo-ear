@@ -11,6 +11,7 @@ from unittest import mock
 from ear import demand, ground, node
 from ear.call import CallError, transcribe
 from ear.ground import OUTSIDE
+from ear.master import DemandError
 from ear.settings import SettingsError
 from tests.support import example_settings
 
@@ -31,7 +32,7 @@ class StandInHeld:
 
     def wait(self):
         if self.refusal:
-            raise demand.DemandError(self.refusal)
+            raise DemandError(self.refusal)
         return self.node_name
 
     def give_back(self):
@@ -50,7 +51,7 @@ class StandInDemands:
 
     def ask(self, service, ref):
         if self.refusal:
-            raise demand.DemandError(self.refusal)
+            raise DemandError(self.refusal)
         self.asked.append((service, ref))
         return self.held
 
