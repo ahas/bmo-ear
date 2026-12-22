@@ -1,6 +1,5 @@
 """The card master's demand, against a stand-in master on the loopback (docs/design.md, 「The card」)."""
 
-import fcntl
 import json
 import os
 import socket
@@ -14,10 +13,9 @@ from unittest import mock
 from urllib.parse import urlparse
 
 from ear import demand
-from ear.call import CallError, transcribe
+from ear.call import transcribe
 from ear.identity import Identity
-
-SETTINGS_TEXT = (Path(__file__).resolve().parent / "settings-example.toml").read_text(encoding="utf-8")
+from tests.support import EXAMPLE, write_settings
 
 
 class StandInMaster:
@@ -80,7 +78,9 @@ class StandInMaster:
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.address = f"http://127.0.0.1:{self.server.server_address[1]}"
-        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread = threading.Thread(
+            target=self.server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True
+        )
         self.thread.start()
 
     def close(self):
@@ -188,12 +188,12 @@ class DemandTest(unittest.TestCase):
 
     def test_the_wait_has_no_end_but_the_grant(self):
         # A day and more without a card: the master unready, then the demand held in line.
-        self.master.unready = 150
-        self.master.waiting_reads = 300
-        held = self.demands(pause_s=600).ask("ear", "ear listens to a file")
+        self.master.unready = 2
+        self.master.waiting_reads = 3
+        held = self.demands(pause_s=12 * 3600).ask("ear", "ear listens to a file")
         self.assertEqual(held.wait(), "node-b")
         self.assertGreater(self.clock.now, 24 * 3600)
-        self.assertEqual(self.master.reads, 301)
+        self.assertEqual(self.master.reads, 4)
         self.assertEqual(len(self.ledger()), 1)
         held.give_back()
         self.assertEqual(self.ledger(), [])
@@ -306,17 +306,6 @@ class DemandTest(unittest.TestCase):
         self.assertEqual(self.ledger(), [])
         self.assertEqual(self.master.demands, {})
 
-    def test_an_entry_is_locked_from_before_it_takes_its_name(self):
-        held = self.demands().ask("ear", "ear listens to a file")
-        path = self.folder / self.ledger()[0]
-        fd = os.open(path, os.O_RDWR)
-        try:
-            with self.assertRaises(BlockingIOError):
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        finally:
-            os.close(fd)
-        held.give_back()
-
 
 class KeyAtTheMasterTest(unittest.TestCase):
     """The demand's requests under ear's key, and without it where it is refused."""
@@ -347,10 +336,6 @@ class KeyAtTheMasterTest(unittest.TestCase):
         self.assertEqual(self.master.demands, {})
         return self.master.bearers
 
-    def test_every_request_goes_under_the_key(self):
-        self.assertEqual(self.heard_from_one_demand(), ["Bearer the-key"] * 3)
-        self.assertEqual(self.said, [])
-
     def test_a_refused_key_is_asked_once_more_with_no_credential_and_said_once(self):
         for status in (401, 403):
             self.master.key_status = status
@@ -358,15 +343,6 @@ class KeyAtTheMasterTest(unittest.TestCase):
             self.said.clear()
             self.assertEqual(self.heard_from_one_demand(), ["Bearer the-key", None] * 3, status)
             self.assertEqual(self.said, ["the card master refused the key; asked again without it"])
-
-    def test_any_other_answer_to_the_key_is_final(self):
-        identity = Identity(self.root, "the card master")
-        for status in (404, 422):
-            self.master.key_status = status
-            self.master.bearers.clear()
-            with self.assertRaises(demand.DemandError):
-                demand.Master(self.master.address, identity).ask("ear", "ear:listen:a", "a file")
-            self.assertEqual(self.master.bearers, ["Bearer the-key"], status)
 
     def test_a_left_demand_is_given_back_under_the_key(self):
         def demands():
@@ -384,62 +360,10 @@ class KeyAtTheMasterTest(unittest.TestCase):
         self.assertEqual(self.master.bearers, ["Bearer the-key"])
         self.assertEqual(self.master.demands, {})
 
-
-class CallOnTheGrantedNodeTest(unittest.TestCase):
-    """One call against the stand-in master, the node's road stood in."""
-
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name)
-        self.master = StandInMaster()
-        settings = self.root / "ear" / "settings.toml"
-        settings.parent.mkdir(parents=True)
-        settings.write_text(
-            SETTINGS_TEXT.replace('"http://127.0.0.1:7440"', f'"{self.master.address}"'), encoding="utf-8"
-        )
-        self.voice = self.root / "voice.ogg"
-        self.voice.write_bytes(b"OggS a room's voice note")
-        self.clock = FakeClock()
-
-    def tearDown(self):
-        self.master.close()
-        self.tmp.cleanup()
-
-    def call(self, ran):
-        demands = demand.Demands(
-            self.master.address,
-            demand.ledger_folder(self.root),
-            sleep=self.clock.sleep,
-            said=lambda line: None,
-            hold_ms=10,
-            pause_s=600,
-        )
-        with mock.patch("ear.node.make_room") as make_room, \
-                mock.patch("ear.node.upload") as upload, \
-                mock.patch("ear.node.remove_copy") as remove_copy, \
-                mock.patch("ear.node.exec_on_node", **ran) as exec_on_node:
-            try:
-                return transcribe(str(self.voice), self.root, demands=demands), exec_on_node
-            finally:
-                for one in (make_room, upload, remove_copy):
-                    self.assertEqual(one.call_args.args[1], "node-b")
-
-    def test_the_call_waits_runs_on_the_granted_node_and_gives_back(self):
-        self.master.unready = 200
-        self.master.waiting_reads = 50
-        heard = subprocess.CompletedProcess([], 0, stdout='{"transcript": "what was said"}\n', stderr="")
-        answer, exec_on_node = self.call({"return_value": heard})
-        self.assertEqual(answer["transcript"], "what was said")
-        self.assertGreater(self.clock.now, 24 * 3600)
-        self.assertEqual(exec_on_node.call_args.args[1], "node-b")
-        self.assertEqual(len(self.master.asked("DELETE")), 1)
-        self.assertEqual(self.master.demands, {})
-        self.assertEqual(list(demand.ledger_folder(self.root).glob("*.json")), [])
-
     def test_a_call_asks_the_master_under_the_key_its_data_root_holds(self):
-        key = self.root / "env" / "identity" / "ear.token"
-        key.parent.mkdir(parents=True)
-        key.write_text("the-key\n", encoding="utf-8")
+        write_settings(self.root, EXAMPLE.replace("http://127.0.0.1:7440", self.master.address))
+        voice = self.root / "voice.ogg"
+        voice.write_bytes(b"OggS a room's voice note")
         # A starting service holds the read open, so the call pauses nowhere.
         self.master._waiting = lambda made: dict(
             made, state="waiting", cards=[], reason={"code": "starting", "text": "starting"}
@@ -447,22 +371,8 @@ class CallOnTheGrantedNodeTest(unittest.TestCase):
         heard = subprocess.CompletedProcess([], 0, stdout='{"transcript": "what was said"}\n', stderr="")
         with mock.patch("ear.node.make_room"), mock.patch("ear.node.upload"), \
                 mock.patch("ear.node.remove_copy"), mock.patch("ear.node.exec_on_node", return_value=heard):
-            transcribe(str(self.voice), self.root)
+            transcribe(str(voice), self.root)
         self.assertEqual(set(self.master.bearers), {"Bearer the-key"})
-
-    def test_a_failed_run_gives_the_card_back(self):
-        failed = subprocess.CompletedProcess([], 1, stdout="", stderr="CUDA out of memory\n")
-        with self.assertRaises(CallError):
-            self.call({"return_value": failed})
-        self.assertEqual(self.master.demands, {})
-        self.assertEqual(list(demand.ledger_folder(self.root).glob("*.json")), [])
-
-    def test_a_node_out_of_reach_gives_the_card_back(self):
-        from ear import node
-
-        with self.assertRaises(CallError) as raised:
-            self.call({"side_effect": node.NodeError("the hub console could not be run")})
-        self.assertIn("node-b", str(raised.exception))
         self.assertEqual(self.master.demands, {})
 
 

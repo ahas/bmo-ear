@@ -69,7 +69,7 @@ def receiver_answering(answer: dict, status: int = 200) -> tuple[str, HTTPServer
     StandInReceiver.key_status = None
     StandInReceiver.bearers = []
     server = HTTPServer(("127.0.0.1", 0), StandInReceiver)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
     return f"http://127.0.0.1:{server.server_address[1]}", server, StandInReceiver.asked
 
 

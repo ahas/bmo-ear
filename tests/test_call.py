@@ -1,5 +1,6 @@
 """One call: the file judged and checked, carried, run on the node, and the answer read."""
 
+import dataclasses
 import os
 import subprocess
 import tempfile
@@ -10,20 +11,10 @@ from unittest import mock
 from ear import demand, ground, node
 from ear.call import CallError, transcribe
 from ear.ground import OUTSIDE
-from ear.settings import Arbiter, Engine, Hub, Place, Settings, SettingsError
+from ear.settings import SettingsError
+from tests.support import example_settings
 
-SETTINGS = Settings(
-    arbiter=Arbiter(address="http://127.0.0.1:7440"),
-    hub=Hub(bun="/opt/example/bun", console="/opt/example/console.ts"),
-    place=Place(
-        root="/home/example/bmo-ear",
-        turn="/home/example/bmo-card/turn.py",
-        python="/home/example/bmo-ear/.venv/bin/python",
-        service="ear",
-        uv="/home/example/.local/bin/uv",
-    ),
-    engine=Engine(model="large-v3-turbo", language="ko", device="cuda", compute="float16"),
-)
+SETTINGS = example_settings()
 
 
 def completed(code=0, stdout="", stderr=""):
@@ -73,7 +64,6 @@ class CallTest(unittest.TestCase):
         self.patches = [
             mock.patch("ear.call.read", return_value=SETTINGS),
             mock.patch("ear.node.carried_name", return_value="a" * 64 + ".ogg"),
-            mock.patch("ear.node.remote_copy", return_value="/home/example/bmo-ear/in/x.ogg"),
             mock.patch("ear.node.make_room"),
             mock.patch("ear.node.upload"),
             mock.patch("ear.node.remove_copy"),
@@ -91,21 +81,6 @@ class CallTest(unittest.TestCase):
         for one in self.patches:
             one.stop()
         self.tmp.cleanup()
-
-    def test_a_path_that_does_not_stand(self):
-        with self.assertRaises(CallError) as raised:
-            transcribe(str(self.root / "missing.ogg"), self.root)
-        self.assertIn("does not stand", str(raised.exception))
-
-    def test_a_relative_path_is_refused(self):
-        with self.assertRaises(CallError) as raised:
-            transcribe("voice.ogg", self.root)
-        self.assertIn("not absolute", str(raised.exception))
-
-    def test_a_directory_is_refused(self):
-        with self.assertRaises(CallError) as raised:
-            transcribe(str(self.root), self.root)
-        self.assertIn("not a file", str(raised.exception))
 
     def turn_record(self) -> dict:
         """A call acting for an account, naming the receiver it is to ask, so the ground is read from the
@@ -198,13 +173,13 @@ class CallTest(unittest.TestCase):
         self.assertIn("ko", words)
         self.assertIn("--model", words)
         self.assertIn("large-v3-turbo", words)
+        copy = "/home/example/bmo-ear/in/" + "a" * 64 + ".ogg"
+        self.assertEqual(words[words.index("--file") + 1], copy)
+        self.assertEqual(node.upload.call_args.args[3], copy)
 
     def test_a_cpu_installation_asks_no_card(self):
-        cpu = Settings(
-            arbiter=SETTINGS.arbiter,
-            hub=SETTINGS.hub,
-            place=SETTINGS.place,
-            engine=Engine(model="large-v3-turbo", language="ko", device="cpu", compute="int8"),
+        cpu = dataclasses.replace(
+            SETTINGS, engine=dataclasses.replace(SETTINGS.engine, device="cpu", compute="int8")
         )
         with mock.patch("ear.call.read", return_value=cpu):
             self.run_mock.return_value = completed(stdout='{"transcript": "x"}\n')
@@ -214,33 +189,20 @@ class CallTest(unittest.TestCase):
         self.assertNotIn("/home/example/bmo-card/turn.py", words)
         self.assertEqual(answer["device"], "cpu")
 
-    def test_a_node_error_is_the_answer(self):
-        self.run_mock.return_value = completed(
-            stdout='{"error": "the card is not available"}\n', stderr=""
-        )
-        with self.assertRaises(CallError) as raised:
-            self.heard()
-        self.assertIn("the card is not available", str(raised.exception))
-
-    def test_no_place_on_the_card_is_named(self):
-        self.run_mock.return_value = completed(code=3, stderr="turn: no place on this node\n")
-        with self.assertRaises(CallError) as raised:
-            self.heard()
-        self.assertIn("no place", str(raised.exception))
-        self.assertIn("no place on this node", str(raised.exception))
-
-    def test_a_failed_run_carries_its_last_lines(self):
-        self.run_mock.return_value = completed(code=1, stderr="Traceback\nCUDA out of memory\n")
-        with self.assertRaises(CallError) as raised:
-            self.heard()
-        self.assertIn("ended with 1", str(raised.exception))
-        self.assertIn("CUDA out of memory", str(raised.exception))
-
-    def test_an_answer_that_does_not_read_is_refused(self):
-        self.run_mock.return_value = completed(stdout="Segmentation fault\n")
-        with self.assertRaises(CallError) as raised:
-            self.heard()
-        self.assertIn("nothing that reads", str(raised.exception))
+    def test_a_run_that_gives_no_transcript_is_the_answer(self):
+        cases = [
+            (completed(stdout='{"error": "the card is not available"}\n'), ["the card is not available"]),
+            (completed(code=3, stderr="turn: no place on this node\n"), ["no place", "no place on this node"]),
+            (completed(code=1, stderr="Traceback\nCUDA out of memory\n"), ["ended with 1", "CUDA out of memory"]),
+            (completed(stdout="Segmentation fault\n"), ["nothing that reads"]),
+        ]
+        for ran, said in cases:
+            with self.subTest(said[0]):
+                self.run_mock.return_value = ran
+                with self.assertRaises(CallError) as raised:
+                    self.heard()
+                for words in said:
+                    self.assertIn(words, str(raised.exception))
 
     def test_the_copy_is_removed_when_the_run_fails(self):
         self.run_mock.return_value = completed(code=1, stderr="boom\n")

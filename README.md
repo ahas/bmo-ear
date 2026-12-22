@@ -13,7 +13,7 @@ there and removed; the transcript comes back as text.
 |---|---|
 | `ear/` | The tool's own code: the settings reader, whose file a call may hear, the node's road, and the call that carries a file and answers a transcript |
 | `node/` | The program the node runs: `faster-whisper` behind one JSON line |
-| `tests/` | Every test, the manifest's shape and the personal-data check among them |
+| `tests/` | Every test, and the example settings they stand on |
 | `docs/` | What the tool does (`design.md`) and how one installation is set up (`setup.md`) |
 
 At the root stand the tool's manifest (`tool.toml`), the card master's declaration (`ear.card.toml`),

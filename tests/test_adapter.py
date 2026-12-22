@@ -1,34 +1,31 @@
 """The card master's adapter: the last line it reads, and the answers it gives."""
 
+import contextlib
+import io
 import json
 import os
-import subprocess
+import sys
 import tempfile
 import unittest
-from pathlib import Path
+from unittest import mock
 
-ROOT = Path(__file__).resolve().parent.parent
+import adapter
+from tests.support import write_settings
 
 
-def run_adapter(*args, data_root=None):
-    env = dict(os.environ)
-    if data_root is not None:
-        env["BMO_DATA_DIR"] = data_root
-    ran = subprocess.run(
-        ["python3", "adapter.py", *args],
-        cwd=ROOT,
-        env=env,
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        text=True,
-    )
-    last = ran.stdout.strip().splitlines()[-1]
-    return ran.returncode, json.loads(last)
+def run_adapter(*args, data_root):
+    said = io.StringIO()
+    with mock.patch.object(sys, "argv", ["adapter.py", *args]), \
+            mock.patch.dict(os.environ, {"BMO_DATA_DIR": data_root}), \
+            contextlib.redirect_stdout(said):
+        code = adapter.main()
+    return code, json.loads(said.getvalue().strip().splitlines()[-1])
 
 
 class AdapterTest(unittest.TestCase):
     def test_placed_names_the_placed_nodes(self):
-        code, answer = run_adapter("placed", "--placed", "example-node")
+        with tempfile.TemporaryDirectory() as empty:
+            code, answer = run_adapter("placed", "--placed", "example-node", data_root=empty)
         self.assertEqual(code, 0)
         self.assertTrue(answer["ok"])
         self.assertEqual(answer["nodes"], ["example-node"])
@@ -42,20 +39,9 @@ class AdapterTest(unittest.TestCase):
         self.assertEqual(answer["state"], "failing")
         self.assertIn("settings", answer["detail"])
 
-    def test_no_node_is_a_failing_answer(self):
-        code, answer = run_adapter("health", "--placed", "")
-        self.assertEqual(code, 1)
-        self.assertFalse(answer["ok"])
-        self.assertIn("no node", answer["detail"])
-
     def test_the_verb_acts_on_the_node_the_master_names(self):
         with tempfile.TemporaryDirectory() as empty:
-            settings = Path(empty) / "ear"
-            settings.mkdir()
-            (settings / "settings.toml").write_text(
-                (ROOT / "tests" / "settings-example.toml").read_text(encoding="utf-8"),
-                encoding="utf-8",
-            )
+            write_settings(empty)
             code, answer = run_adapter("health", "--node", "another-node",
                                        "--placed", "example-node,another-node", data_root=empty)
         # The example console does not stand, so the health check fails on the road to that node.
@@ -65,12 +51,7 @@ class AdapterTest(unittest.TestCase):
 
     def test_stop_starts_nothing(self):
         with tempfile.TemporaryDirectory() as empty:
-            settings = Path(empty) / "ear"
-            settings.mkdir()
-            (settings / "settings.toml").write_text(
-                (ROOT / "tests" / "settings-example.toml").read_text(encoding="utf-8"),
-                encoding="utf-8",
-            )
+            write_settings(empty)
             code, answer = run_adapter("stop", "--node", "example-node", "--placed", "example-node",
                                        data_root=empty)
         self.assertEqual(code, 0)

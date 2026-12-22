@@ -23,10 +23,11 @@ installation is read from settings instead.
 
 ## The check
 
-`tests/test_personal_data.py` reads every file git tracks or would track and refuses one that holds
-the shape of an email address, a home folder that names someone, a telephone number, a token or a
-private network address. A finding names the path, the line and the shape, never the value.
+The testbed's `personal-data` quick check, named in `testbed.toml`, reads every file git tracks or
+would track and refuses one that holds the form of a mail address, an account's home path, a telephone
+number, a token or a private network address. A finding names the file, the line and the kind, never
+the value. The development address stands in the declaration's `personal_data_allowed`.
 
-The check keeps the shapes alone, never a list of names or values: such a list would itself be what
+The check keeps the forms alone, never a list of names or values: such a list would itself be what
 this rule keeps out. A loopback address such as `127.0.0.1` names this machine and is not a private
 address.

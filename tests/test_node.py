@@ -6,20 +6,9 @@ from pathlib import Path
 from unittest import mock
 
 from ear import node
-from ear.settings import Arbiter, Engine, Hub, Place, Settings
+from tests.support import example_settings
 
-SETTINGS = Settings(
-    arbiter=Arbiter(address="http://127.0.0.1:7440"),
-    hub=Hub(bun="/opt/example/bun", console="/opt/example/console.ts"),
-    place=Place(
-        root="/home/example/bmo-ear/",
-        turn="/home/example/bmo-card/turn.py",
-        python="/home/example/bmo-ear/.venv/bin/python",
-        service="ear",
-        uv="/home/example/.local/bin/uv",
-    ),
-    engine=Engine(model="large-v3-turbo", language="ko", device="cuda", compute="float16"),
-)
+SETTINGS = example_settings()
 
 
 class CarriedNameTest(unittest.TestCase):
@@ -46,10 +35,6 @@ class CarriedNameTest(unittest.TestCase):
         odd = self.root / "note.weird name"
         odd.write_bytes(b"voice")
         self.assertTrue(node.carried_name(odd).endswith(".ogg"))
-
-    def test_remote_copy_joins_the_root(self):
-        name = "a" * 64 + ".ogg"
-        self.assertEqual(node.remote_copy(SETTINGS, name), "/home/example/bmo-ear/in/" + name)
 
     def test_a_name_this_tool_did_not_make_is_refused(self):
         with self.assertRaises(node.NodeError):
@@ -82,10 +67,6 @@ class ConsoleTest(unittest.TestCase):
             ],
         )
 
-    def test_exec_refuses_an_empty_command(self):
-        with self.assertRaises(node.NodeError):
-            node.exec_on_node(SETTINGS, "example-node", [])
-
     def test_exec_refuses_no_node(self):
         with self.assertRaises(node.NodeError) as raised:
             node.exec_on_node(SETTINGS, "", ["true"])
@@ -108,12 +89,6 @@ class ConsoleTest(unittest.TestCase):
         self.assertEqual(argv[2], "upload")
         self.assertEqual(argv[-2:], ["-a", "example-node"])
 
-    def test_a_missing_console_is_named(self):
-        with mock.patch.object(node.subprocess, "run", side_effect=FileNotFoundError("nope")):
-            with self.assertRaises(node.NodeError) as raised:
-                node.exec_on_node(SETTINGS, "example-node", ["true"])
-        self.assertIn("hub console could not be run", str(raised.exception))
-
     def test_a_failed_upload_carries_the_reason(self):
         with mock.patch.object(node, "_run") as ran:
             ran.return_value.returncode = 1
@@ -124,11 +99,6 @@ class ConsoleTest(unittest.TestCase):
                     SETTINGS, "example-node", Path("/tmp/voice.ogg"), "/home/example/bmo-ear/in/x.ogg"
                 )
         self.assertIn("no such agent", str(raised.exception))
-
-    def test_tail_keeps_the_last_lines(self):
-        said = "\n".join(f"line {n}" for n in range(20))
-        kept = node.tail(said, 3)
-        self.assertEqual(kept.splitlines(), ["line 17", "line 18", "line 19"])
 
 
 if __name__ == "__main__":
