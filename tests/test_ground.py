@@ -12,7 +12,6 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest import mock
 
-from ear import ground
 from ear.ground import OUTSIDE, UNKNOWN, Ground, GroundError
 
 ACCOUNT = "60"

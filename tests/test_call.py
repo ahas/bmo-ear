@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from ear import demand, ground, node
+from ear import ground, node
 from ear.call import CallError, transcribe
 from ear.ground import OUTSIDE
 from ear.master import DemandError
