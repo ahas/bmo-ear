@@ -89,7 +89,7 @@ class CallTest(unittest.TestCase):
         return {
             "ownerAccount": "60",
             "variables": {
-                "BMO_TURN_AGENT": "agent-a",
+                "BMO_RUN_AGENT": "agent-a",
                 "RECEIVER_ADDRESS": "http://127.0.0.1:7441",
                 "RECEIVER_TOKEN": "a-token",
             },

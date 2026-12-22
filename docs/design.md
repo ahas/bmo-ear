@@ -29,6 +29,9 @@
   owner's file and a file that is nowhere are answered alike, and so is a link standing inside the
   caller's own folder that leads out of it. A path the ground does reach answers the file's own reason:
   it does not stand, it is no file, it will not open.
+- **The turn's supervisor and the job runner's marker are read from the turn first:** the run the resident
+  program's place names in its `run.json` — none for a person's turn — then the call's record, then the
+  environment the host handed.
 - **Three hands keep the machine whole** and name a file the tool reads as it always did, with nothing
   asked of any unit: a call acting for no account (a person's own step on this machine), a run carrying
   the job runner's marker, and an account the receiver answers as the platform administrator's.

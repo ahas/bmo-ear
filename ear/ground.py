@@ -32,7 +32,7 @@ from pathlib import Path
 from .identity import Identity
 
 # The turn variable naming the supervisor the turn is, which the receiver answers a ground for.
-AGENT_VARIABLE = "BMO_TURN_AGENT"
+AGENT_VARIABLE = "BMO_RUN_AGENT"
 
 # The job runner's marker: a run carrying it is the deployment's own hand and keeps the machine whole.
 JOB_VARIABLE = "BMO_TASK_LOCKED"
@@ -81,6 +81,24 @@ def variable_of(session: dict, name: str) -> str | None:
         if text:
             return text
     return None
+
+
+def turn_variable(session: dict, name: str) -> str | None:
+    """One variable of the turn: the run the resident program's place names, none for a person's turn, then
+    the record's own variables and the environment."""
+    labels = session.get("labels")
+    place = labels.get("place") if isinstance(labels, dict) else None
+    if isinstance(place, str) and place:
+        try:
+            run = json.loads((Path(place) / "run.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            run = None
+        if isinstance(run, dict) and run.get("person") is not True:
+            env = run.get("env")
+            named = env.get(name) if isinstance(env, dict) else None
+            if isinstance(named, str) and named.strip():
+                return named.strip()
+    return variable_of(session, name)
 
 
 def env_file(path: Path) -> dict[str, str]:
@@ -203,14 +221,14 @@ class Ground:
 
     @classmethod
     def of(cls, session: dict | None, data_root: str | Path) -> "Ground":
-        """The standing of the call the record stands for, read for the call that names a file: the record's own
-        variables first, then the environment the host handed, then the data root's env file. The receiver is
-        asked once, for the turn's supervisor."""
+        """The standing of the call the record stands for, read for the call that names a file. The turn's
+        supervisor and the job marker are read from the run the record's place names, then from the record's
+        variables and the environment; the receiver is asked once, for that supervisor."""
         session = session if isinstance(session, dict) else {}
-        if account_of(session) is None or variable_of(session, JOB_VARIABLE):
+        if account_of(session) is None or turn_variable(session, JOB_VARIABLE):
             return cls.whole_machine()
 
-        agent = variable_of(session, AGENT_VARIABLE)
+        agent = turn_variable(session, AGENT_VARIABLE)
         if not agent:
             raise GroundError(
                 f"{UNKNOWN}: the call acts for an account but names no supervisor's turn, so whose folders are "

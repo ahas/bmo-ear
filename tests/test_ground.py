@@ -23,7 +23,7 @@ KEY = "the-key"
 QUIET_ENVIRONMENT = {
     "RECEIVER_ADDRESS": "",
     "RECEIVER_TOKEN": "",
-    "BMO_TURN_AGENT": "",
+    "BMO_RUN_AGENT": "",
     "BMO_TASK_LOCKED": "",
 }
 
@@ -205,12 +205,44 @@ class GroundTest(unittest.TestCase):
     def test_the_receiver_is_asked_once_for_the_turns_supervisor(self):
         address, server, asked = receiver_answering(self.folders.answer())
         self.addCleanup(close, server)
-        record = {"ownerAccount": ACCOUNT, "variables": {"BMO_TURN_AGENT": AGENT}}
+        record = {"ownerAccount": ACCOUNT, "variables": {"BMO_RUN_AGENT": AGENT}}
 
         opened = Ground.of(record, self.data_root(address))
 
         self.assertEqual(opened.checked(str(self.folders.mine)), self.folders.mine.resolve())
         self.assertEqual(asked, [f"/acting-account?supervisor={AGENT}"])
+
+    def placed_record(self, run: dict) -> dict:
+        """A record as a resident program's session holds it: the turn stands in its place's `run.json` alone."""
+        place = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, place, True)
+        (place / "run.json").write_text(json.dumps(run), encoding="utf-8")
+        return {"ownerAccount": ACCOUNT, "variables": {}, "labels": {"place": str(place)}}
+
+    def test_the_turn_is_read_from_the_run_the_place_names(self):
+        address, server, asked = receiver_answering(self.folders.answer())
+        self.addCleanup(close, server)
+        root = self.data_root(address)
+
+        turn = self.placed_record({"person": False, "env": {"BMO_RUN_AGENT": AGENT}})
+        self.assertEqual(Ground.of(turn, root).checked(str(self.folders.mine)), self.folders.mine.resolve())
+        self.assertEqual(asked, [f"/acting-account?supervisor={AGENT}"])
+
+        job = self.placed_record({"env": {"BMO_RUN_AGENT": AGENT, "BMO_TASK_LOCKED": "1"}})
+        self.assertEqual(Ground.of(job, root).checked(str(self.folders.private)), self.folders.private)
+        self.assertEqual(len(asked), 1)
+
+    def test_a_persons_turn_takes_nothing_from_the_run_of_its_place(self):
+        address, server, asked = receiver_answering(self.folders.answer())
+        self.addCleanup(close, server)
+        person = self.placed_record(
+            {"person": True, "env": {"BMO_RUN_AGENT": AGENT, "BMO_TASK_LOCKED": "1"}}
+        )
+
+        with self.assertRaises(GroundError) as raised:
+            Ground.of(person, self.data_root(address))
+        self.assertIn("no supervisor", str(raised.exception))
+        self.assertEqual(asked, [])
 
     def test_a_hand_that_needs_no_asking_reaches_no_receiver(self):
         address, server, asked = receiver_answering(self.folders.answer())
@@ -222,7 +254,7 @@ class GroundTest(unittest.TestCase):
         )
         job = {
             "ownerAccount": ACCOUNT,
-            "variables": {"BMO_TURN_AGENT": AGENT, "BMO_TASK_LOCKED": "1"},
+            "variables": {"BMO_RUN_AGENT": AGENT, "BMO_TASK_LOCKED": "1"},
         }
         self.assertEqual(Ground.of(job, root).checked(str(self.folders.private)), self.folders.private)
         self.assertEqual(asked, [], "a hand that keeps the machine whole asks nothing of anyone")
@@ -232,7 +264,7 @@ class GroundTest(unittest.TestCase):
         self.addCleanup(close, server)
 
         with self.assertRaises(GroundError) as raised:
-            Ground.of({"ownerAccount": ACCOUNT, "variables": {"BMO_TURN_AGENT": AGENT}}, self.data_root(address))
+            Ground.of({"ownerAccount": ACCOUNT, "variables": {"BMO_RUN_AGENT": AGENT}}, self.data_root(address))
         self.assertTrue(str(raised.exception).startswith(UNKNOWN), str(raised.exception))
         self.assertIn("403", str(raised.exception))
         self.assertEqual(asked, [f"/acting-account?supervisor={AGENT}"])
@@ -252,7 +284,7 @@ class GroundTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, nowhere, True)
 
         with self.assertRaises(GroundError) as raised:
-            Ground.of({"ownerAccount": ACCOUNT, "variables": {"BMO_TURN_AGENT": AGENT}}, nowhere)
+            Ground.of({"ownerAccount": ACCOUNT, "variables": {"BMO_RUN_AGENT": AGENT}}, nowhere)
         self.assertTrue(str(raised.exception).startswith(UNKNOWN), str(raised.exception))
         self.assertIn("receiver", str(raised.exception))
 
@@ -266,7 +298,7 @@ class GroundTest(unittest.TestCase):
             (root / "env" / "receiver.env").write_text(f"RECEIVER_ADDRESS={address}\n", encoding="utf-8")
         (root / "env" / "identity").mkdir()
         (root / "env" / "identity" / "ear.token").write_text(f"{KEY}\n", encoding="utf-8")
-        record = {"ownerAccount": ACCOUNT, "variables": {"BMO_TURN_AGENT": AGENT}}
+        record = {"ownerAccount": ACCOUNT, "variables": {"BMO_RUN_AGENT": AGENT}}
         try:
             Ground.of(record, root)
         except GroundError as why:
