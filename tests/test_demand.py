@@ -177,6 +177,7 @@ class DemandTest(unittest.TestCase):
         return demand.Demands(
             address or self.master.address,
             self.folder,
+            identity=Identity(self.root, "the card master"),
             sleep=self.clock.sleep,
             said=self.said.append,
             hold_ms=10,

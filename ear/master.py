@@ -121,9 +121,9 @@ _OPENER = urllib.request.build_opener(_ProbedHandler, _ProbedSecureHandler)
 class Master:
     """The card master's demand routes, at one address."""
 
-    def __init__(self, address: str, identity: Identity | None = None):
+    def __init__(self, address: str, identity: Identity):
         self.address = address.rstrip("/")
-        self.identity = identity or Identity(None, "the card master")
+        self.identity = identity
 
     def _request(self, method: str, path: str, body: dict | None = None) -> tuple[int, dict | None]:
         data = json.dumps(body).encode("utf-8") if body is not None else None

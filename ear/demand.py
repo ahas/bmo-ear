@@ -91,8 +91,8 @@ class Held:
     def work_key(self) -> str:
         return self.entry.fields["workKey"]
 
-    def _asked(self) -> dict:
-        """A demand asked of the master, or the one a lost answer left there; waits while unreached."""
+    def ask(self) -> None:
+        """Ask the master for the demand, or take the one a lost answer left there; waits while unreached."""
         told = None
         unanswered = False
         while True:
@@ -102,7 +102,8 @@ class Held:
                 self.entry.fields.pop("lost", None)
                 self.entry.fields["id"] = demand["id"]
                 self.entry.write()
-                return demand
+                self.demand = demand
+                return
             except Unreached as why:
                 # The ask may have reached the master though its answer did not come back.
                 unanswered = True
@@ -113,13 +114,8 @@ class Held:
                     told = str(why)
                 self.sleep(self.pause_s)
 
-    def ask(self) -> None:
-        self.demand = self._asked()
-
     def wait(self) -> str:
         """The node of the card granted, however long the grant takes."""
-        if self.demand is None:
-            self.ask()
         told = None
         while True:
             node = granted_node(self.demand)
@@ -141,21 +137,18 @@ class Held:
                 continue
             if read is None:
                 self.said(f"the card master no longer holds the demand {self.demand['id']}; asking again")
-                self.demand = self._asked()
+                self.ask()
             else:
                 self.demand = read
 
     def give_back(self) -> None:
         """Give the demand back; where the master is not reached, the ledger keeps it for the next call."""
-        demand_id = self.entry.fields.get("id")
+        demand_id = self.entry.fields["id"]
         given = True
-        if demand_id:
-            try:
-                self.master.give_back(demand_id)
-            except Unreached as why:
-                self.said(f"the demand {demand_id} stays in the ledger: {why}")
-                given = False
-        elif self.entry.fields.get("lost"):
+        try:
+            self.master.give_back(demand_id)
+        except Unreached as why:
+            self.said(f"the demand {demand_id} stays in the ledger: {why}")
             given = False
         self.entry.close(remove=given)
 
@@ -167,11 +160,11 @@ class Demands:
         self,
         address: str,
         folder: Path,
+        identity: Identity,
         sleep: Callable[[float], None] = time.sleep,
         said: Callable[[str], None] = to_log,
         hold_ms: int = HOLD_MS,
         pause_s: float = PAUSE_S,
-        identity: Identity | None = None,
     ):
         self.address = address
         self.identity = identity

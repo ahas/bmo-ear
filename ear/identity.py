@@ -23,8 +23,8 @@ def _key(data_root: str | Path) -> str | None:
 class Identity:
     """The key one call asks one unit under, where the data root holds one."""
 
-    def __init__(self, data_root: str | Path | None, unit: str, said: Callable[[str], None] = to_log):
-        self.key = None if data_root is None else _key(data_root)
+    def __init__(self, data_root: str | Path, unit: str, said: Callable[[str], None] = to_log):
+        self.key = _key(data_root)
         self.unit = unit
         self.said = said
         self._told = False
