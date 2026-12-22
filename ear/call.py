@@ -18,6 +18,7 @@ from pathlib import Path
 
 from . import demand, ground, node
 from .identity import Identity
+from .said import with_detail
 from .settings import Settings, SettingsError, read
 
 
@@ -35,7 +36,7 @@ def _heard_from(path_text: str, session: dict | None, data_root: str | Path) -> 
 
 
 def _program_words(settings: Settings, remote: str) -> list[str]:
-    program = f"{settings.place.root.rstrip('/')}/ear-transcribe.py"
+    program = f"{settings.place.root}/ear-transcribe.py"
     return [
         settings.place.python,
         program,
@@ -94,18 +95,13 @@ def _answer(ran, language: str, device: str) -> dict:
     detail = node.tail(ran.stderr) or node.tail(ran.stdout)
     if ran.returncode == 3:
         raise CallError(
-            "the card arbiter gave the service no place on the node, so nothing ran"
-            + (f": {detail}" if detail else "")
+            with_detail("the card arbiter gave the service no place on the node, so nothing ran", detail)
         )
     if ran.returncode != 0:
         raise CallError(
-            f"the node's transcription ended with {ran.returncode}"
-            + (f": {detail}" if detail else "")
+            with_detail(f"the node's transcription ended with {ran.returncode}", detail)
         )
-    raise CallError(
-        "the node answered nothing that reads as a transcript"
-        + (f": {detail}" if detail else "")
-    )
+    raise CallError(with_detail("the node answered nothing that reads as a transcript", detail))
 
 
 def _on_node(settings: Settings, node_name: str, path: Path, remote: str):

@@ -13,6 +13,7 @@ import re
 import subprocess
 from pathlib import Path
 
+from .said import with_detail
 from .settings import Settings
 
 # How much of a failed run's standard error an answer carries.
@@ -23,10 +24,10 @@ class NodeError(Exception):
     """The node could not be reached, a file could not be carried, or a command could not be run."""
 
 
-def tail(said: str, lines: int = TAIL_LINES) -> str:
+def tail(said: str) -> str:
     """The last lines of what a program wrote, for an answer that names its failure."""
     kept = [line for line in said.strip().splitlines() if line.strip()]
-    return "\n".join(kept[-lines:])
+    return "\n".join(kept[-TAIL_LINES:])
 
 
 def _console(settings: Settings) -> list[str]:
@@ -42,10 +43,19 @@ def _named(node_name: str) -> str:
 def _run(argv: list[str]) -> subprocess.CompletedProcess:
     try:
         return subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True)
-    except FileNotFoundError as why:
-        raise NodeError(f"the hub console could not be run: {why}") from why
     except OSError as why:
         raise NodeError(f"the hub console could not be run: {why}") from why
+
+
+def _failed(sentence: str, ran: subprocess.CompletedProcess) -> NodeError:
+    """A command that ran and failed, named by its last words, or by its exit where it said none."""
+    said = tail(ran.stderr) or tail(ran.stdout)
+    return NodeError(with_detail(sentence, said) if said else f"{sentence} (exit {ran.returncode})")
+
+
+def inbox(settings: Settings) -> str:
+    """The node's folder for carried files."""
+    return f"{settings.place.root}/in"
 
 
 def exec_on_node(
@@ -56,8 +66,6 @@ def exec_on_node(
 ) -> subprocess.CompletedProcess:
     """One command on the named node, run as long as it takes, its output kept off the tool's own
     streams."""
-    if not words:
-        raise NodeError("no command was named for the node")
     argv = _console(settings) + ["exec", "-a", _named(node_name)]
     for key, value in (env or {}).items():
         argv += ["--env", f"{key}={value}"]
@@ -70,11 +78,7 @@ def upload(settings: Settings, node_name: str, local: Path, remote: str) -> None
     argv = _console(settings) + ["upload", str(local), remote, "-a", _named(node_name)]
     ran = _run(argv)
     if ran.returncode != 0:
-        said = tail(ran.stderr) or tail(ran.stdout)
-        raise NodeError(
-            f"the voice file could not be carried to the node"
-            + (f": {said}" if said else f" (exit {ran.returncode})")
-        )
+        raise _failed("the voice file could not be carried to the node", ran)
 
 
 def carried_name(local: Path) -> str:
@@ -95,19 +99,15 @@ def remote_copy(settings: Settings, name: str) -> str:
     """Where the copy stands on the node."""
     if not re.fullmatch(r"[0-9a-f]{64}\.[a-z0-9]{1,8}", name):
         raise NodeError(f"{name!r} is not a name this tool carries")
-    return f"{settings.place.root.rstrip('/')}/in/{name}"
+    return f"{inbox(settings)}/{name}"
 
 
 def make_room(settings: Settings, node_name: str) -> None:
     """Make the node's folder for carried files, where it does not stand yet."""
-    folder = f"{settings.place.root.rstrip('/')}/in"
+    folder = inbox(settings)
     ran = exec_on_node(settings, node_name, ["mkdir", "-p", folder])
     if ran.returncode != 0:
-        said = tail(ran.stderr) or tail(ran.stdout)
-        raise NodeError(
-            f"the node's folder {folder} could not be made"
-            + (f": {said}" if said else f" (exit {ran.returncode})")
-        )
+        raise _failed(f"the node's folder {folder} could not be made", ran)
 
 
 def remove_copy(settings: Settings, node_name: str, remote: str) -> None:

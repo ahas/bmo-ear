@@ -13,12 +13,11 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from pathlib import Path
 
-from ear.node import NodeError, exec_on_node, tail, upload
-from ear.settings import SettingsError, read
+from ear.node import NodeError, exec_on_node, inbox, tail, upload
+from ear.settings import SettingsError, machine_data_root, read
 
 HERE = Path(__file__).resolve().parent
 
@@ -42,18 +41,14 @@ def node_acted_on(args: argparse.Namespace, nodes: list[str]) -> str | None:
     return nodes[-1] if nodes else None
 
 
-def data_root() -> str:
-    return os.environ.get("BMO_DATA_DIR") or str(Path.home() / ".local/share/bmo/data")
-
-
 def run(settings, node: str, words: list[str]) -> tuple[int, str, str]:
     ran = exec_on_node(settings, node, words)
     return ran.returncode, ran.stdout, ran.stderr
 
 
 def install(settings, node: str) -> tuple[bool, str]:
-    root = settings.place.root.rstrip("/")
-    made = exec_on_node(settings, node, ["mkdir", "-p", f"{root}/in"])
+    root = settings.place.root
+    made = exec_on_node(settings, node, ["mkdir", "-p", inbox(settings)])
     if made.returncode != 0:
         return False, f"the node's folders could not be made: {tail(made.stderr) or tail(made.stdout)}"
 
@@ -89,7 +84,7 @@ def install(settings, node: str) -> tuple[bool, str]:
 
 def health(settings, node: str) -> tuple[bool, str]:
     code, out, err = run(
-        settings, node, [settings.place.python, f"{settings.place.root.rstrip('/')}/ear-health.py"]
+        settings, node, [settings.place.python, f"{settings.place.root}/ear-health.py"]
     )
     if code == 0:
         return True, "running"
@@ -116,7 +111,7 @@ def main() -> int:
         )
 
     try:
-        settings = read(data_root())
+        settings = read(machine_data_root())
     except SettingsError as why:
         return say({"ok": False, "node": target, "state": "failing", "detail": str(why)}, 1)
 

@@ -2,18 +2,15 @@
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 from typing import Callable
+
+from .said import to_log
 
 # The key under the data root, which the deployment makes.
 IDENTITY_FILE = "env/identity/ear.token"
 
 _REFUSED = (401, 403)
-
-
-def _said_to_log(line: str) -> None:
-    print(f"ear: {line}", file=sys.stderr, flush=True)
 
 
 def _key(data_root: str | Path) -> str | None:
@@ -26,7 +23,7 @@ def _key(data_root: str | Path) -> str | None:
 class Identity:
     """The key one call asks one unit under, where the data root holds one."""
 
-    def __init__(self, data_root: str | Path | None, unit: str, said: Callable[[str], None] = _said_to_log):
+    def __init__(self, data_root: str | Path | None, unit: str, said: Callable[[str], None] = to_log):
         self.key = None if data_root is None else _key(data_root)
         self.unit = unit
         self.said = said

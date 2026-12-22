@@ -20,7 +20,6 @@ import http.client
 import json
 import os
 import socket
-import sys
 import time
 import urllib.error
 import urllib.parse
@@ -31,6 +30,7 @@ from pathlib import Path
 from typing import Callable
 
 from .identity import Identity
+from .said import to_log, with_detail
 
 # How long the master is asked to hold a waiting demand's answer open before the call asks again. It
 # paces the asking and ends nothing.
@@ -58,10 +58,6 @@ class _Unreached(Exception):
 def ledger_folder(data_root: str | Path) -> Path:
     """Where one installation keeps the demands its calls hold."""
     return Path(data_root) / "ear" / "demands"
-
-
-def _said_to_log(line: str) -> None:
-    print(f"ear: {line}", file=sys.stderr, flush=True)
 
 
 def _error_text(answer: dict | None) -> str:
@@ -194,12 +190,10 @@ class Master:
             return answer
         if status == 422:
             raise DemandError(
-                f"the card master places the service {service} on no node"
-                + (f": {_error_text(answer)}" if _error_text(answer) else "")
+                with_detail(f"the card master places the service {service} on no node", _error_text(answer))
             )
         raise DemandError(
-            f"the card master refused the demand for {service} ({status})"
-            + (f": {_error_text(answer)}" if _error_text(answer) else "")
+            with_detail(f"the card master refused the demand for {service} ({status})", _error_text(answer))
         )
 
     def read(self, demand_id: int, hold_ms: int) -> dict | None:
@@ -211,8 +205,7 @@ class Master:
         if status == 200 and isinstance(answer, dict):
             return answer
         raise DemandError(
-            f"the card master answered the demand {demand_id} with {status}"
-            + (f": {_error_text(answer)}" if _error_text(answer) else "")
+            with_detail(f"the card master answered the demand {demand_id} with {status}", _error_text(answer))
         )
 
     def find(self, work_key: str) -> dict | None:
@@ -231,8 +224,7 @@ class Master:
         if status in (200, 204, 404):
             return
         raise _Unreached(
-            f"the card master did not take the demand {demand_id} back ({status})"
-            + (f": {_error_text(answer)}" if _error_text(answer) else "")
+            with_detail(f"the card master did not take the demand {demand_id} back ({status})", _error_text(answer))
         )
 
 
@@ -364,7 +356,7 @@ class Demands:
         address: str,
         folder: Path,
         sleep: Callable[[float], None] = time.sleep,
-        said: Callable[[str], None] = _said_to_log,
+        said: Callable[[str], None] = to_log,
         hold_ms: int = HOLD_MS,
         pause_s: float = PAUSE_S,
         identity: Identity | None = None,

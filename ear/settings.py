@@ -8,8 +8,9 @@ says which node each call runs on.
 
 from __future__ import annotations
 
+import os
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 
@@ -63,6 +64,11 @@ class Settings:
     hub: Hub
     place: Place
     engine: Engine
+
+
+def machine_data_root() -> str:
+    """The data root where a call's record names none: the environment's, else the default place."""
+    return os.environ.get("BMO_DATA_DIR") or str(Path.home() / ".local/share/bmo/data")
 
 
 def settings_path(data_root: str | Path) -> Path:
@@ -137,4 +143,4 @@ def read(data_root: str | Path) -> Settings:
         )
     if not settings.place.root.startswith("/"):
         raise SettingsError(f"{path}: [place] root is an absolute path on the node")
-    return settings
+    return replace(settings, place=replace(settings.place, root=settings.place.root.rstrip("/")))

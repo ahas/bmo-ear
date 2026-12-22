@@ -7,21 +7,18 @@ it. The file itself is carried to the node and transcribed there; this process a
 
 from __future__ import annotations
 
-import os
 import signal
 import sys
-from pathlib import Path
 
 import bmo_tool
 
 from ear.call import CallError, transcribe
+from ear.settings import machine_data_root
 
 
 def heard(call: bmo_tool.Call) -> dict:
     path = call.arguments.get("path")
-    data_root = call.session.get("dataRoot") or os.environ.get("BMO_DATA_DIR")
-    if not data_root:
-        data_root = str(Path.home() / ".local/share/bmo/data")
+    data_root = call.session.get("dataRoot") or machine_data_root()
     try:
         # The record says whose account the file is heard for, which decides how far a path reaches.
         answer = transcribe(path, data_root, call.session)
