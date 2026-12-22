@@ -27,25 +27,6 @@ def say(fields: dict, code: int = 0) -> int:
     return code
 
 
-def nodes_named(args: argparse.Namespace) -> list[str]:
-    named = [name.strip() for name in args.placed.split(",") if name.strip()] if args.placed else []
-    if not named and args.node:
-        named = [args.node]
-    return named
-
-
-def node_acted_on(args: argparse.Namespace, nodes: list[str]) -> str | None:
-    """The node the verb is for: the one the master names, else the last placed."""
-    if args.node and args.node.strip():
-        return args.node.strip()
-    return nodes[-1] if nodes else None
-
-
-def run(settings, node: str, words: list[str]) -> tuple[int, str, str]:
-    ran = exec_on_node(settings, node, words)
-    return ran.returncode, ran.stdout, ran.stderr
-
-
 def install(settings, node: str) -> tuple[bool, str]:
     root = settings.place.root
     made = exec_on_node(settings, node, ["mkdir", "-p", inbox(settings)])
@@ -57,39 +38,32 @@ def install(settings, node: str) -> tuple[bool, str]:
 
     venv = f"{root}/.venv"
     python = settings.place.python
-    present, _, _ = run(settings, node, ["test", "-x", python])
-    if present != 0:
-        code, _, err = run(settings, node, [settings.place.uv, "venv", "--python", "3", venv])
-        if code != 0:
-            return False, f"the virtual environment could not be made: {tail(err)}"
+    if exec_on_node(settings, node, ["test", "-x", python]).returncode != 0:
+        made = exec_on_node(settings, node, [settings.place.uv, "venv", "--python", "3", venv])
+        if made.returncode != 0:
+            return False, f"the virtual environment could not be made: {tail(made.stderr)}"
 
-    code, _, err = run(
+    installed = exec_on_node(
         settings,
         node,
         [settings.place.uv, "pip", "install", "--quiet", "--python", python,
          "--system-certs", "-r", f"{root}/requirements.txt"],
     )
-    if code != 0:
-        return False, f"faster-whisper could not be installed: {tail(err)}"
+    if installed.returncode != 0:
+        return False, f"faster-whisper could not be installed: {tail(installed.stderr)}"
 
-    code, out, err = run(
-        settings,
-        node,
-        [python, f"{root}/ear-health.py", "--warm", settings.engine.model],
-    )
-    if code != 0:
-        return False, f"the model's weights could not be fetched: {tail(err) or tail(out)}"
+    warmed = exec_on_node(settings, node, [python, f"{root}/ear-health.py", "--warm", settings.engine.model])
+    if warmed.returncode != 0:
+        return False, f"the model's weights could not be fetched: {tail(warmed.stderr) or tail(warmed.stdout)}"
     return True, "the node's environment and model stand"
 
 
 def health(settings, node: str) -> tuple[bool, str]:
-    code, out, err = run(
-        settings, node, [settings.place.python, f"{settings.place.root}/ear-health.py"]
-    )
-    if code == 0:
+    ran = exec_on_node(settings, node, [settings.place.python, f"{settings.place.root}/ear-health.py"])
+    if ran.returncode == 0:
         return True, "running"
-    said = tail(err) or tail(out)
-    return False, said or f"the environment check exited {code}"
+    said = tail(ran.stderr) or tail(ran.stdout)
+    return False, said or f"the environment check exited {ran.returncode}"
 
 
 def main() -> int:
@@ -99,11 +73,11 @@ def main() -> int:
     parser.add_argument("--placed", default="")
     args = parser.parse_args()
 
-    nodes = nodes_named(args)
+    nodes = [name.strip() for name in args.placed.split(",") if name.strip()]
     if args.verb == "placed":
         return say({"ok": True, "state": "running", "nodes": nodes})
 
-    target = node_acted_on(args, nodes)
+    target = (args.node or "").strip()
     if not target:
         return say(
             {"ok": False, "node": args.node, "state": "failing", "detail": "the adapter was given no node"},
@@ -123,7 +97,7 @@ def main() -> int:
             return say({"ok": True, "node": target, "state": "running", "detail": "installed",
                         "nodes": nodes})
 
-        if args.verb == "health":
+        if args.verb in ("start", "health"):
             ok, detail = health(settings, target)
             return say(
                 {"ok": ok, "node": target, "state": "running" if ok else "failing", "detail": detail},
@@ -132,13 +106,6 @@ def main() -> int:
 
         if args.verb == "stop":
             return say({"ok": True, "node": target, "state": "stopped", "detail": "no process stands"})
-
-        if args.verb == "start":
-            ok, detail = health(settings, target)
-            return say(
-                {"ok": ok, "node": target, "state": "running" if ok else "failing", "detail": detail},
-                0 if ok else 1,
-            )
 
         return say({"ok": True, "node": target, "state": "stopped",
                     "detail": "the installation stays on the node"})

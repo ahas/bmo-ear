@@ -93,9 +93,9 @@ def env_file(path: Path) -> dict[str, str]:
         return {}
     kept = {}
     for line in read.splitlines():
-        key, _, value = line.partition("=")
+        key, equals, value = line.partition("=")
         key = key.strip()
-        if _ and key:
+        if equals and key:
             kept[key] = value.strip()
     return kept
 
@@ -188,9 +188,6 @@ class Ground:
 
     def __init__(self, folders: list[Path] | None):
         self._folders = folders
-
-    def __repr__(self) -> str:
-        return "the machine whole" if self._folders is None else f"own({self._folders})"
 
     @classmethod
     def whole_machine(cls) -> "Ground":
@@ -350,10 +347,7 @@ def _resolved(named: Path, folders: list[Path], held: int) -> Path:
 
     stands = Path(os.path.realpath(named))
     for folder in folders:
-        try:
-            place = Path(os.path.realpath(folder))
-        except OSError:
-            place = folder
+        place = Path(os.path.realpath(folder))
         if stands == place or str(stands).startswith(f"{place}{os.sep}"):
             return stands
 
