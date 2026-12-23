@@ -1,0 +1,20 @@
+# What this unit asks of others: the core's rights and the slots it calls, each given once its owner opens it
+# (bmo-app-sdk's `docs/attach.md`, 「Rights a service asks」).
+
+[[relation]]
+subject = "service:ear"
+relation = "viewer"
+object = "receiver/person:*"
+why = "The unit reads the account a session holder acts for before it acts for them."
+
+[[relation]]
+subject = "service:ear"
+relation = "viewer"
+object = "agency/cards:demand"
+why = "ear asks for a graphics card for its work"
+
+[[relation]]
+subject = "service:ear"
+relation = "editor"
+object = "agency/cards:demand"
+why = "ear asks for a graphics card for its work"

@@ -39,6 +39,17 @@ if [ ! -s "$key" ]; then
 fi
 '''
 
+# The rights this repository asks of others (`relations.toml`), declared under its key, having no server that
+# would declare them as it starts (bmo-app-sdk's docs/attach.md, 「Rights a service asks」). The command is the
+# one the SDK's deployment lays down; a machine that names no account service declares nothing.
+[[deploy.step]]
+id = "declare-relations"
+phase = "before-flip"
+command = '''
+set -eu
+"$HOME/.local/share/bmo-app/deploy/bin/bmo-app-declare" relations ear
+'''
+
 # The release placed with the tool host, which builds it as the manifest says. It is put under no service's
 # name, so it upgrades a registration a person put by hand, which a service's put would be refused.
 [[deploy.step]]
