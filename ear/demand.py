@@ -36,14 +36,18 @@ PAUSE_S = 2.0
 WORK_PREFIX = "ear:listen:"
 
 
-NO_CARDS = "nothing fills agency/cards, so no card can be asked for"
+class NoCards(DemandError):
+    """Nothing fills the card slot; a demand already asked may still stand at whatever filled it."""
+
+    def __init__(self):
+        super().__init__("nothing fills agency/cards, so no card can be asked for")
 
 
 def _master(locate: Callable[[], str | None], identity: Identity) -> Master:
     """The master filling the card slot now; `DemandError` where nothing does."""
     address = locate()
     if address is None:
-        raise DemandError(NO_CARDS)
+        raise NoCards()
     return Master(address, identity)
 
 
@@ -98,6 +102,8 @@ class Held:
         self.hold_ms = hold_ms
         self.pause_s = pause_s
         self.demand: dict | None = None
+        # Whether an ask has gone out whose answer never came back.
+        self.unanswered = False
 
     @property
     def work_key(self) -> str:
@@ -106,11 +112,10 @@ class Held:
     def ask(self) -> None:
         """Ask the master for the demand, or take the one a lost answer left there; waits while unreached."""
         told = None
-        unanswered = False
         while True:
             try:
                 master = self.master()
-                standing = master.find(self.work_key) if unanswered else None
+                standing = master.find(self.work_key) if self.unanswered else None
                 demand = standing or master.ask(self.service, self.work_key, self.ref)
                 self.entry.fields.pop("lost", None)
                 self.entry.fields["id"] = demand["id"]
@@ -119,7 +124,7 @@ class Held:
                 return
             except Unreached as why:
                 # The ask may have reached the master though its answer did not come back.
-                unanswered = True
+                self.unanswered = True
                 self.entry.fields["lost"] = True
                 self.entry.write()
                 if str(why) != told:
@@ -283,6 +288,10 @@ class Demands:
         )
         try:
             held.ask()
+        except NoCards:
+            # An ask whose answer was lost may stand at the master; the entry stays for a later sweep.
+            entry.close(remove=not held.unanswered)
+            raise
         except DemandError:
             entry.close(remove=True)
             raise

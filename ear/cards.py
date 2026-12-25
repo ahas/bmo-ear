@@ -6,6 +6,7 @@ import os
 import subprocess
 from pathlib import Path
 
+from .identity import IDENTITY_FILE
 from .master import DemandError, Unreached
 
 SLOT = "agency/cards"
@@ -27,5 +28,7 @@ def filler(data_root: str | Path) -> str | None:
     if ran.returncode == UNFILLED:
         return None
     if ran.returncode != 0:
+        if not (Path(data_root) / IDENTITY_FILE).is_file():
+            raise DemandError(f"ear has no key at {IDENTITY_FILE}, so who fills {SLOT} cannot be asked")
         raise Unreached(f"who fills {SLOT} could not be read: {ran.stderr.strip()}")
     return ran.stdout.strip().rstrip("/")

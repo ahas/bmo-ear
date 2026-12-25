@@ -344,6 +344,22 @@ class CardSlotTest(unittest.TestCase):
         self.assertIn("nothing fills agency/cards", str(raised.exception))
         self.assertEqual(self.master.requests, [])
 
+    def test_a_lost_answer_is_kept_for_a_later_sweep_when_the_slot_empties(self):
+        self.master.lose_next_answer = True
+        demands = self.demands()
+
+        def emptied(seconds):
+            self.filled = None
+
+        demands.sleep = emptied
+        with self.assertRaises(master.DemandError):
+            demands.ask("ear", "ear listens to a file")
+        self.assertEqual(len(list(self.folder.glob("*.json"))), 1)
+        self.filled = self.master.address
+        self.demands().sweep()
+        self.assertEqual(self.master.demands, {})
+        self.assertEqual(list(self.folder.glob("*.json")), [])
+
     def test_a_wait_ends_and_says_nothing_of_the_give_back_once_the_slot_empties(self):
         self.master.waiting_reads = 100
         held = self.demands().ask("ear", "ear listens to a file")
