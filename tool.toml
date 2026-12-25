@@ -20,6 +20,7 @@ input = "transcribe.json"
 output = "transcribed.json"
 hints = { open_world = true }
 capabilities = ["room.tools"]
+fills = ["receiver/hearing"]
 
 # What the run lines take of this tool (bmo-pocket's `docs/api.md`, 「`[[line]]`」).
 [[line]]

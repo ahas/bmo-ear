@@ -34,6 +34,7 @@ class DeployTest(unittest.TestCase):
         entry, = tomllib.loads((ROOT / "tool.toml").read_text(encoding="utf-8"))["entry"]
         words = shlex.split(deploy_command("place-tool"))
         self.assertEqual(entry["capabilities"], ["room.tools"])
+        self.assertEqual(entry["fills"], ["receiver/hearing"])
         self.assertEqual(words[words.index("--allow") + 1:], ["room.tools"])
 
 

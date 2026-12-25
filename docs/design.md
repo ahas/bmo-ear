@@ -15,6 +15,11 @@
 - A call waits for its card as long as that takes and ends when it answers or its caller goes away, never
   on a measure of time.
 
+## The slot it fills
+
+The entry `listen` fills `receiver/hearing` (bmo-app-sdk's `docs/slots.md`), so whoever hears a recording
+through the slot calls it by the slot's name.
+
 ## Whose file it hears
 
 - **The named file is opened beneath the ground of the account the call acts for:** the folders the
