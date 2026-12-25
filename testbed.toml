@@ -24,6 +24,16 @@ link = "deploy"
 data_root = "~/.local/share/bmo/data"
 units = []
 
+# The table an earlier release wrote and this one does not read.
+[[deploy.step]]
+id = "retired-settings"
+phase = "before-flip"
+command = '''
+set -eu
+PATH="$HOME/.local/bin:$PATH" uv run --no-project --script drop-settings.py \
+  "${BMO_DATA_DIR:-$HOME/.local/share/bmo/data}/ear/settings.toml" arbiter
+'''
+
 # The tool's identity key, the one it calls other units under; a key that stands is left as it is (the
 # testbed's docs/boundary.md, 「`identity`」).
 [[deploy.step]]

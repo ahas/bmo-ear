@@ -23,6 +23,6 @@ An answer with `isError: true` is a refusal and its text says why.
 | `path-outside: the path is not one of the caller's own` | The file stands outside the folders that are yours. Have its owner move it into one of yours, or ask them to read it themselves. |
 | `ground-unknown: ...` | No unit answered which folders are yours, and no card was asked for. Report the sentence; do not retry. |
 | `the node could not transcribe the file: ...` | The file is not a sound the model can read. Say so; do not retry. |
-| `the card master places the service ear on no node`, `the card arbiter gave the service no place on the node` | No node can listen now. Say so and report the sentence. |
+| `nothing fills agency/cards, so no card can be asked for`, `the card master places the service ear on no node`, `the node's card keeper gave the service no place` | No node can listen now. Say so and report the sentence. |
 | `the card master refused the demand ...`, `<node>: ...`, `the node's transcription ended with ...`, `the node answered nothing that reads as a transcript` | Try once more; if it fails again, report the sentence. |
 | `this installation's settings do not read: ...` | The tool is not set up here. Report the sentence to the owner. |

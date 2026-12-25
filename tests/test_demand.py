@@ -13,9 +13,9 @@ from unittest import mock
 from urllib.parse import urlparse
 
 from ear import demand, master
-from ear.call import transcribe
+from ear.call import CallError, transcribe
 from ear.identity import Identity
-from tests.support import EXAMPLE, write_settings
+from tests.support import fill_cards, write_settings
 
 
 class StandInMaster:
@@ -175,7 +175,7 @@ class DemandTest(unittest.TestCase):
 
     def demands(self, pause_s=1.0, address=None):
         return demand.Demands(
-            address or self.master.address,
+            lambda: address or self.master.address,
             self.folder,
             identity=Identity(self.root, "the card master"),
             sleep=self.clock.sleep,
@@ -308,8 +308,58 @@ class DemandTest(unittest.TestCase):
         self.assertEqual(self.master.demands, {})
 
 
+class CardSlotTest(unittest.TestCase):
+    """The card slot read anew before each request, and nothing waited for where nothing fills it."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.folder = demand.ledger_folder(self.root)
+        self.master = StandInMaster()
+        self.addCleanup(self.master.close)
+        self.slept = []
+        self.said = []
+        self.filled = self.master.address
+
+    def demands(self):
+        return demand.Demands(
+            lambda: self.filled,
+            self.folder,
+            identity=Identity(self.root, "the card master"),
+            sleep=self.slept.append,
+            said=self.said.append,
+            hold_ms=10,
+        )
+
+    def test_an_empty_slot_refuses_the_call_at_once(self):
+        write_settings(self.root)
+        fill_cards(self.root / "home", None)
+        voice = self.root / "voice.ogg"
+        voice.write_bytes(b"OggS a room's voice note")
+        with mock.patch.dict(os.environ, {"HOME": str(self.root / "home")}), \
+                mock.patch("ear.demand.time.sleep", side_effect=AssertionError("waited")):
+            with self.assertRaises(CallError) as raised:
+                transcribe(str(voice), self.root)
+        self.assertIn("nothing fills agency/cards", str(raised.exception))
+        self.assertEqual(self.master.requests, [])
+
+    def test_a_wait_ends_and_says_nothing_of_the_give_back_once_the_slot_empties(self):
+        self.master.waiting_reads = 100
+        held = self.demands().ask("ear", "ear listens to a file")
+        self.filled = None
+        with self.assertRaises(master.DemandError):
+            held.wait()
+        del self.said[:]
+        held.give_back()
+        self.demands().sweep()
+        self.assertEqual(self.said, [])
+        self.assertEqual(self.master.asked("DELETE"), [])
+        self.assertEqual(len(list(self.folder.glob("*.json"))), 1)
+
+
 class KeyAtTheMasterTest(unittest.TestCase):
-    """The demand's requests under ear's key, and without it where it is refused."""
+    """The demand's requests under ear's key alone."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -324,7 +374,7 @@ class KeyAtTheMasterTest(unittest.TestCase):
 
     def heard_from_one_demand(self):
         demands = demand.Demands(
-            self.master.address,
+            lambda: self.master.address,
             demand.ledger_folder(self.root),
             sleep=lambda seconds: None,
             said=lambda line: None,
@@ -337,18 +387,18 @@ class KeyAtTheMasterTest(unittest.TestCase):
         self.assertEqual(self.master.demands, {})
         return self.master.bearers
 
-    def test_a_refused_key_is_asked_once_more_with_no_credential_and_said_once(self):
+    def test_a_refused_key_is_not_asked_another_way(self):
         for status in (401, 403):
             self.master.key_status = status
             self.master.bearers.clear()
-            self.said.clear()
-            self.assertEqual(self.heard_from_one_demand(), ["Bearer the-key", None] * 3, status)
-            self.assertEqual(self.said, ["the card master refused the key; asked again without it"])
+            with self.assertRaises(master.DemandError):
+                self.heard_from_one_demand()
+            self.assertEqual(self.master.bearers, ["Bearer the-key"], status)
 
     def test_a_left_demand_is_given_back_under_the_key(self):
         def demands():
             return demand.Demands(
-                self.master.address,
+                lambda: self.master.address,
                 demand.ledger_folder(self.root),
                 said=lambda line: None,
                 identity=Identity(self.root, "the card master"),
@@ -362,7 +412,8 @@ class KeyAtTheMasterTest(unittest.TestCase):
         self.assertEqual(self.master.demands, {})
 
     def test_a_call_asks_the_master_under_the_key_its_data_root_holds(self):
-        write_settings(self.root, EXAMPLE.replace("http://127.0.0.1:7440", self.master.address))
+        write_settings(self.root)
+        fill_cards(self.root / "home", self.master.address)
         voice = self.root / "voice.ogg"
         voice.write_bytes(b"OggS a room's voice note")
         # A starting service holds the read open, so the call pauses nowhere.
@@ -371,7 +422,8 @@ class KeyAtTheMasterTest(unittest.TestCase):
         )
         heard = subprocess.CompletedProcess([], 0, stdout='{"transcript": "what was said"}\n', stderr="")
         with mock.patch("ear.node.make_room"), mock.patch("ear.node.upload"), \
-                mock.patch("ear.node.remove_copy"), mock.patch("ear.node.exec_on_node", return_value=heard):
+                mock.patch("ear.node.remove_copy"), mock.patch("ear.node.exec_on_node", return_value=heard), \
+                mock.patch.dict(os.environ, {"HOME": str(self.root / "home")}):
             transcribe(str(voice), self.root)
         self.assertEqual(set(self.master.bearers), {"Bearer the-key"})
         self.assertEqual(self.master.demands, {})

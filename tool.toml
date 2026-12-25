@@ -1,5 +1,5 @@
 # bmo-ear as a tool of BMO's (docs/design.md): one entry a session calls with the path of a saved
-# voice file, answered by transcribing it on a GPU node through that node's card arbiter. The build
+# voice file, answered by transcribing it on a GPU node through that node's card keeper. The build
 # places this repository's code and the vendored Python tool helper beside the executable.
 
 [tool]

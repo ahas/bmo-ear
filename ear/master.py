@@ -115,7 +115,12 @@ class _ProbedSecureHandler(urllib.request.HTTPSHandler):
         return self.do_open(_ProbedSecureConnection, req, context=self._context)
 
 
-_OPENER = urllib.request.build_opener(_ProbedHandler, _ProbedSecureHandler)
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_OPENER = urllib.request.build_opener(_ProbedHandler, _ProbedSecureHandler, _NoRedirect)
 
 
 class Master:
@@ -132,6 +137,7 @@ class Master:
             headers = {"content-type": "application/json"} if data is not None else {}
             if bearer:
                 headers["authorization"] = f"Bearer {bearer}"
+            # The filler of a slot is sent the key, so no redirect of its is followed.
             request = urllib.request.Request(self.address + path, data=data, method=method, headers=headers)
             try:
                 with _OPENER.open(request) as answer:
@@ -141,7 +147,7 @@ class Master:
             except (urllib.error.URLError, OSError, ValueError) as why:
                 raise Unreached(f"the card master at {self.address} was not reached: {why}") from why
 
-        status, read = self.identity.ask(send)
+        status, read = send(self.identity.key)
         if status >= 500:
             raise Unreached(f"the card master at {self.address} answered {status}")
         if not read.strip():

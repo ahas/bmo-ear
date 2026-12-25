@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from . import demand, ground, node
+from . import cards, demand, ground, node
 from .identity import Identity
 from .master import DemandError
 from .said import with_detail
@@ -56,10 +56,10 @@ def _program_words(settings: Settings, remote: str) -> list[str]:
 
 
 def _run_words(settings: Settings, remote: str) -> list[str]:
-    """The program, inside the card arbiter's turn for a card installation.
+    """The program, inside the node's card turn for a card installation.
 
     A CPU installation names a node whose card this tool does not use, so there is no card to take;
-    a card installation never runs outside the arbiter.
+    a card installation never runs outside its turn.
     """
     program = _program_words(settings, remote)
     if settings.engine.device != "cuda":
@@ -96,7 +96,7 @@ def _answer(ran, language: str, device: str) -> dict:
     detail = node.tail(ran.stderr) or node.tail(ran.stdout)
     if ran.returncode == 3:
         raise CallError(
-            with_detail("the card arbiter gave the service no place on the node, so nothing ran", detail)
+            with_detail("the node's card keeper gave the service no place, so nothing ran", detail)
         )
     if ran.returncode != 0:
         raise CallError(
@@ -150,7 +150,7 @@ def transcribe(
 
     if demands is None:
         demands = demand.Demands(
-            settings.arbiter.address,
+            lambda: cards.filler(data_root),
             demand.ledger_folder(data_root),
             identity=Identity(data_root, "the card master"),
         )

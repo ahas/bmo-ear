@@ -8,7 +8,8 @@ it back.
 
 Nothing here ends a wait on time: a master that holds the demand in line, one that cannot be reached,
 or one that answers it at once without a card is asked again, however long that takes. Only the
-master's refusal ends a wait, and it is raised as `DemandError`.
+master's refusal, or nothing filling the card slot any more, ends a wait, and it is raised as
+`DemandError`. Who the master is, is read anew before each request.
 """
 
 from __future__ import annotations
@@ -33,6 +34,17 @@ HOLD_MS = 60_000
 PAUSE_S = 2.0
 # The work key's prefix; each call adds a fresh identifier.
 WORK_PREFIX = "ear:listen:"
+
+
+NO_CARDS = "nothing fills agency/cards, so no card can be asked for"
+
+
+def _master(locate: Callable[[], str | None], identity: Identity) -> Master:
+    """The master filling the card slot now; `DemandError` where nothing does."""
+    address = locate()
+    if address is None:
+        raise DemandError(NO_CARDS)
+    return Master(address, identity)
 
 
 def ledger_folder(data_root: str | Path) -> Path:
@@ -68,7 +80,7 @@ class Held:
 
     def __init__(
         self,
-        master: Master,
+        master: Callable[[], Master],
         entry: _Entry,
         service: str,
         ref: str,
@@ -97,8 +109,9 @@ class Held:
         unanswered = False
         while True:
             try:
-                standing = self.master.find(self.work_key) if unanswered else None
-                demand = standing or self.master.ask(self.service, self.work_key, self.ref)
+                master = self.master()
+                standing = master.find(self.work_key) if unanswered else None
+                demand = standing or master.ask(self.service, self.work_key, self.ref)
                 self.entry.fields.pop("lost", None)
                 self.entry.fields["id"] = demand["id"]
                 self.entry.write()
@@ -128,7 +141,7 @@ class Held:
             if not held_open(self.demand):
                 self.sleep(self.pause_s)
             try:
-                read = self.master.read(self.demand["id"], self.hold_ms)
+                read = self.master().read(self.demand["id"], self.hold_ms)
             except Unreached as why:
                 if str(why) != told:
                     self.said(f"waiting for the card master: {why}")
@@ -142,11 +155,15 @@ class Held:
                 self.demand = read
 
     def give_back(self) -> None:
-        """Give the demand back; where the master is not reached, the ledger keeps it for the next call."""
+        """Give the demand back; where the master is not reached, or nothing fills the card slot, the
+        ledger keeps it for a later call."""
         demand_id = self.entry.fields["id"]
         given = True
         try:
-            self.master.give_back(demand_id)
+            master = self.master()
+            master.give_back(demand_id)
+        except DemandError:
+            given = False
         except Unreached as why:
             self.said(f"the demand {demand_id} stays in the ledger: {why}")
             given = False
@@ -158,7 +175,7 @@ class Demands:
 
     def __init__(
         self,
-        address: str,
+        locate: Callable[[], str | None],
         folder: Path,
         identity: Identity,
         sleep: Callable[[float], None] = time.sleep,
@@ -166,7 +183,7 @@ class Demands:
         hold_ms: int = HOLD_MS,
         pause_s: float = PAUSE_S,
     ):
-        self.address = address
+        self.locate = locate
         self.identity = identity
         self.folder = Path(folder)
         self.sleep = sleep
@@ -184,15 +201,23 @@ class Demands:
         entry = _Entry(
             path=self.folder / f"{name}.json",
             fd=fd,
-            fields={"address": self.address, "workKey": work_key, "lost": True},
+            fields={"workKey": work_key, "lost": True},
         )
         entry.write()
         os.replace(making, entry.path)
         return entry
 
     def sweep(self) -> None:
-        """Give back every demand a call that died left in the ledger."""
-        if not self.folder.is_dir():
+        """Give back every demand a call that died left in the ledger; with nothing filling the card slot
+        they stay."""
+        if not self.folder.is_dir() or not any(self.folder.glob("*.json")):
+            return
+        try:
+            master = _master(self.locate, self.identity)
+        except DemandError:
+            return
+        except Unreached as why:
+            self.said(f"demands left in the ledger stay there: {why}")
             return
         for path in sorted(self.folder.glob("*.json")):
             try:
@@ -209,14 +234,13 @@ class Demands:
             try:
                 with os.fdopen(os.dup(fd), "rb") as file:
                     entry.fields = json.loads(file.read() or b"{}")
-                given = self._give_back_left(entry.fields)
+                given = self._give_back_left(master, entry.fields)
             except ValueError:
                 given = True
             finally:
                 entry.close(remove=given)
 
-    def _give_back_left(self, fields: dict) -> bool:
-        master = Master(str(fields.get("address") or self.address), self.identity)
+    def _give_back_left(self, master: Master, fields: dict) -> bool:
         try:
             demand_id = fields.get("id")
             if fields.get("lost") or not demand_id:
@@ -230,11 +254,25 @@ class Demands:
             self.said(f"a demand left in the ledger stays there: {why}")
             return False
 
+    def _filled(self) -> None:
+        """Raise `DemandError` where nothing fills the card slot; waits while who does cannot be read."""
+        told = None
+        while True:
+            try:
+                _master(self.locate, self.identity)
+                return
+            except Unreached as why:
+                if str(why) != told:
+                    self.said(f"waiting for the card master: {why}")
+                    told = str(why)
+                self.sleep(self.pause_s)
+
     def ask(self, service: str, ref: str) -> Held:
         """A demand for one card of the service, asked of the master and entered in the ledger."""
+        self._filled()
         entry = self._held_entry(WORK_PREFIX + uuid.uuid4().hex)
         held = Held(
-            Master(self.address, self.identity),
+            lambda: _master(self.locate, self.identity),
             entry,
             service,
             ref,

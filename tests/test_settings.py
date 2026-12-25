@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ear.settings import DEFAULT_ARBITER, SettingsError, read
+from ear.settings import SettingsError, read
 from tests.support import EXAMPLE, write_settings
 
 
@@ -17,22 +17,16 @@ class SettingsTest(unittest.TestCase):
     def test_reads_every_table(self):
         write_settings(self.root)
         settings = read(self.root)
-        self.assertEqual(settings.arbiter.address, "http://127.0.0.1:7440")
         self.assertEqual(settings.hub.console, "/opt/example/console.ts")
         self.assertEqual(settings.place.service, "ear")
         self.assertEqual(settings.engine.model, "large-v3-turbo")
         self.assertEqual(settings.engine.language, "ko")
-
-    def test_the_master_on_the_loopback_where_none_is_named(self):
-        write_settings(self.root, EXAMPLE.replace('[arbiter]\naddress = "http://127.0.0.1:7440"\n', ""))
-        self.assertEqual(read(self.root).arbiter.address, DEFAULT_ARBITER)
 
     def test_settings_that_are_refused_say_why(self):
         cases = [
             (None, ["does not stand"]),
             ("[hub\nbun = 1", ["does not read"]),
             ('[node]\nagent = "example-node"\n' + EXAMPLE, ["[node]", "card master names the node"]),
-            (EXAMPLE.replace('"http://127.0.0.1:7440"', '"127.0.0.1:7440"'), ["[arbiter] address"]),
             (EXAMPLE.replace("[engine]\n", "[other]\n"), ["[engine]"]),
             (EXAMPLE.replace('service = "ear"\n', ""), ["[place]", "service"]),
             (EXAMPLE.replace('device = "cuda"', 'device = "tpu"'), ["cuda or cpu"]),

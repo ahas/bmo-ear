@@ -3,7 +3,7 @@
 The listening tool: one entry, `ear/listen`, that takes the path of a saved voice file and answers
 with what is said in it, in Korean.
 
-The speech model runs on a GPU node of the card pool through that node's card arbiter, half precision,
+The speech model runs on a GPU node of the card pool through that node's card keeper, half precision,
 with `faster-whisper` and the `large-v3-turbo` model. The file is carried to the node, transcribed
 there and removed; the transcript comes back as text.
 
@@ -44,12 +44,12 @@ A session holding `room.tools` reaches the entry as `ear/listen`, or through the
 `ear.card.toml` declares the `ear` service to the card master. The adapter installs the node's program
 and its `faster-whisper` environment on the node and answers whether they read. Each call asks the
 card master a demand for one `ear` card, naming no node, runs on the node the granted card names, and
-gives the demand back when it ends; there the program asks the node's arbiter for the `ear` turn before
+gives the demand back when it ends; there the program asks the node's card keeper for the `ear` turn before
 the model runs.
 
 ## Settings
 
-The card master's address, the reach of a node and the installation's folders stand in
+The reach of a node and the installation's folders stand in
 `$BMO_DATA_DIR/ear/settings.toml`, never in this repository; no node is named there. `docs/setup.md`
 is the whole of it.
 

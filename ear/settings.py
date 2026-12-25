@@ -1,6 +1,6 @@
 """The installation's settings, read from the data root (docs/setup.md).
 
-Every value one installation keeps — the card master's address, the way this machine reaches a node,
+Every value one installation keeps — the way this machine reaches a node,
 the folder under the node account's home, and the engine's own values — stands in one TOML file under
 the data root. No such value stands in this repository, and no node is named in the file: the master
 says which node each call runs on.
@@ -14,19 +14,8 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 
-# The card master on this machine's loopback, where the settings name none.
-DEFAULT_ARBITER = "http://127.0.0.1:7440"
-
-
 class SettingsError(Exception):
     """The settings file is missing, unreadable, or does not name what the tool needs."""
-
-
-@dataclass(frozen=True)
-class Arbiter:
-    """The card master whose demands say which node a call runs on."""
-
-    address: str
 
 
 @dataclass(frozen=True)
@@ -39,7 +28,7 @@ class Hub:
 
 @dataclass(frozen=True)
 class Place:
-    """This installation's files on the node, and the card arbiter's turn client there."""
+    """This installation's files on the node, and the card turn's client there."""
 
     root: str
     turn: str
@@ -60,7 +49,6 @@ class Engine:
 
 @dataclass(frozen=True)
 class Settings:
-    arbiter: Arbiter
     hub: Hub
     place: Place
     engine: Engine
@@ -107,21 +95,11 @@ def read(data_root: str | Path) -> Settings:
         raise SettingsError(
             f"{path}: a [node] table stands in the settings file; the card master names the node"
         )
-    arbiter = read_in.get("arbiter", {})
-    if not isinstance(arbiter, dict):
-        raise SettingsError(f"{path}: [arbiter] is a table")
-    address = arbiter.get("address", DEFAULT_ARBITER)
-    if not isinstance(address, str) or not address.strip():
-        raise SettingsError(f"{path}: [arbiter] address names the card master's API")
-    address = address.strip().rstrip("/")
-    if not address.startswith(("http://", "https://")):
-        raise SettingsError(f"{path}: [arbiter] address is an http address, not {address!r}")
     hub = _table(read_in, "hub", path)
     place = _table(read_in, "place", path)
     engine = _table(read_in, "engine", path)
 
     settings = Settings(
-        arbiter=Arbiter(address=address),
         hub=Hub(bun=_word(hub, "hub", "bun", path), console=_word(hub, "hub", "console", path)),
         place=Place(
             root=_word(place, "place", "root", path),

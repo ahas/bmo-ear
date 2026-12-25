@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tests.support import EXAMPLE, write_settings
+from tests.support import fill_cards, write_settings
 from tests.test_demand import StandInMaster
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -25,10 +25,11 @@ class ToolTest(unittest.TestCase):
             master._waiting = lambda made: dict(
                 made, state="waiting", cards=[], reason={"code": "starting", "text": "starting"}
             )
-            settings = EXAMPLE.replace("http://127.0.0.1:7440", master.address)
-            write_settings(root / "record", settings)
-            write_settings(root / "hosts", settings)
-            write_settings(root / "home" / ".local/share/bmo/data", settings)
+            write_settings(root / "record")
+            write_settings(root / "hosts")
+            write_settings(root / "home" / ".local/share/bmo/data")
+            fill_cards(root / "home", master.address)
+            fill_cards(root / "empty", master.address)
             empty = str(root / "empty")
             cases = [
                 ("the call's record", {"dataRoot": str(root / "record")}, {"HOME": empty}),

@@ -52,11 +52,12 @@
 
 - **The receiver and the card master are asked under ear's identity key,** `env/identity/ear.token` under
   the data root, as the bearer.
-- **A `401` or `403` to the key is asked once more without it,** the receiver under `RECEIVER_TOKEN` where
-  one is named and the card master with no credential, and that answer stands. The retry is said once in the
-  log, with no credential in the line.
-- **Where no key stands,** the receiver is asked under `RECEIVER_TOKEN` and the card master with no
-  credential.
+- **The card master is whatever fills the slot `agency/cards`** (`relations.toml` asks the rights), read
+  before each request. Where nothing does, no card is asked for and no wait begins or goes on; a demand
+  already in the ledger stays there, and nothing is said of it. It is asked under the key alone.
+- **A `401` or `403` of the receiver to the key is asked once more under `RECEIVER_TOKEN`** where one is
+  named, and that answer stands. The retry is said once in the log, with no credential in the line. Where
+  no key stands, the receiver is asked under that token.
 
 ## Where it listens
 
@@ -93,13 +94,13 @@
   back. A call that held one stands over its entry for as long as it runs; an entry nothing stands over
   is a demand a call that died left behind, and the next call gives it back before it asks its own.
 - **The node's turn.** A grant takes no card itself: on the granted node the program takes the card
-  through that node's card arbiter, as every occupant does. It asks the arbiter's hold for a ticket
+  through that node's card keeper, as every occupant does. It asks the keeper's hold for a ticket
   under the service name `ear`, waits in the queue in its place, holds the card lock while the model
   loads and transcribes, and gives the ticket back when the process ends. That wait has no bound either:
   the run on the node is never ended on time.
 - A service placed on no node is refused by the master (`no-place`), and a service with no place among
-  the node's occupants is refused by the node's arbiter; either refusal is the answer: the tool never
-  runs on the card outside the arbiter, never takes another occupant's name, and never moves to the CPU
+  the node's occupants is refused by the node's card keeper; either refusal is the answer: the tool never
+  runs on the card outside its turn, never takes another occupant's name, and never moves to the CPU
   or to another machine instead.
 - The card master places the service through the declaration at the repository's root, whose adapter
   installs the node's program and its environment and says whether they read, on the node the master
@@ -127,7 +128,7 @@
   - a missing or unreadable settings file;
   - a node that cannot be reached, or a file that could not be carried to it;
   - a card master that places the service on no node, or refuses the demand;
-  - a card arbiter that gives the service no place on the node;
+  - a node's card keeper that gives the service no place on the node;
   - a run that ends on the node with an error, whose last lines are named;
   - an answer from the node that does not read.
 - A master that cannot be reached, or holds the demand in line, is not a failure: the call waits.

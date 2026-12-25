@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The node's program (docs/design.md): one voice file read by faster-whisper, answered as one JSON line.
 
-It runs inside the card arbiter's turn: the tool starts it through the arbiter's turn client, so the
+It runs inside the node's card turn: the tool starts it through the turn client, so the
 model is loaded and used only while this process holds the card. It never changes its device on its
 own: a card that cannot run the model is an error, not a reason to move to the CPU.
 
