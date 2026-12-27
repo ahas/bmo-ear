@@ -1,7 +1,8 @@
 """One card of the service held for a call (docs/design.md, 「The card」).
 
 A call asks the card master for a card, naming no node, waits on the demand with no bound, runs on the
-node the granted card names, and gives the demand back when it ends. Every demand a call holds stands in
+node the granted card names, and gives the demand back when it ends. The demand carries a lease, which
+the call keeps by reading the demand until it gives it back. Every demand a call holds stands in
 a ledger under the data root from before it is asked until it is given back; the call holds a lock on
 its entry while it runs, so an entry nobody holds is one a call that died left, and the next call gives
 it back.
@@ -17,6 +18,7 @@ from __future__ import annotations
 import fcntl
 import json
 import os
+import threading
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -32,6 +34,8 @@ from .said import to_log
 HOLD_MS = 60_000
 # The pause before asking again, where the master was not reached or answered a demand with no card.
 PAUSE_S = 2.0
+# The pause between the reads that keep a demand's lease, well inside the lease asked for.
+KEEP_S = 10.0
 # The work key's prefix; each call adds a fresh identifier.
 WORK_PREFIX = "ear:listen:"
 
@@ -92,6 +96,7 @@ class Held:
         said: Callable[[str], None],
         hold_ms: int,
         pause_s: float,
+        keep_s: float,
     ):
         self.master = master
         self.entry = entry
@@ -101,6 +106,9 @@ class Held:
         self.said = said
         self.hold_ms = hold_ms
         self.pause_s = pause_s
+        self.keep_s = keep_s
+        self.given = threading.Event()
+        self.keeper = threading.Thread(target=self._keep_lease, daemon=True)
         self.demand: dict | None = None
         # Whether an ask has gone out whose answer never came back.
         self.unanswered = False
@@ -132,6 +140,14 @@ class Held:
                     told = str(why)
                 self.sleep(self.pause_s)
 
+    def _keep_lease(self) -> None:
+        """Read the demand until it is given back; a read that fails is made again at the next turn."""
+        while not self.given.wait(self.keep_s):
+            try:
+                self.master().keep(self.demand["id"])
+            except (DemandError, Unreached):
+                pass
+
     def wait(self) -> str:
         """The node of the card granted, however long the grant takes."""
         told = None
@@ -162,6 +178,7 @@ class Held:
     def give_back(self) -> None:
         """Give the demand back; where the master is not reached, or nothing fills the card slot, the
         ledger keeps it for a later call."""
+        self.given.set()
         demand_id = self.entry.fields["id"]
         given = True
         try:
@@ -187,6 +204,7 @@ class Demands:
         said: Callable[[str], None] = to_log,
         hold_ms: int = HOLD_MS,
         pause_s: float = PAUSE_S,
+        keep_s: float = KEEP_S,
     ):
         self.locate = locate
         self.identity = identity
@@ -195,6 +213,7 @@ class Demands:
         self.said = said
         self.hold_ms = hold_ms
         self.pause_s = pause_s
+        self.keep_s = keep_s
 
     def _held_entry(self, work_key: str) -> _Entry:
         """A new ledger entry, locked before it takes its name so no sweep reads it as left behind."""
@@ -285,6 +304,7 @@ class Demands:
             said=self.said,
             hold_ms=self.hold_ms,
             pause_s=self.pause_s,
+            keep_s=self.keep_s,
         )
         try:
             held.ask()
@@ -299,4 +319,5 @@ class Demands:
             # A demand may stand under the work key; the entry stays for the next call's sweep.
             entry.close(remove=False)
             raise
+        held.keeper.start()
         return held

@@ -22,6 +22,8 @@ from .said import with_detail
 KEEP_IDLE_S = 30
 KEEP_EVERY_S = 10
 KEEP_MISSED = 3
+# How long a demand stands at the master with no request of its call on it.
+LEASE_MS = 30_000
 
 
 class DemandError(Exception):
@@ -162,7 +164,7 @@ class Master:
         status, answer = self._request(
             "POST",
             "/demands",
-            {"serviceName": service, "count": 1, "workKey": work_key, "ref": ref},
+            {"serviceName": service, "count": 1, "workKey": work_key, "ref": ref, "leaseMs": LEASE_MS},
         )
         if status in (200, 201, 202) and isinstance(answer, dict) and answer.get("id"):
             return answer
@@ -185,6 +187,10 @@ class Master:
         raise DemandError(
             with_detail(f"the card master answered the demand {demand_id} with {status}", _error_text(answer))
         )
+
+    def keep(self, demand_id: int) -> None:
+        """Keep the demand's lease; what the demand says is left to the call's own reads."""
+        self._request("GET", f"/demands/{demand_id}")
 
     def find(self, work_key: str) -> dict | None:
         """The demand the master holds under a work key, where one stands."""

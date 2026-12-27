@@ -39,6 +39,9 @@ class StandInMaster:
         # The status a request under the key is answered with, where the key is refused.
         self.key_status = None
         self.bearers = []
+        # How many reads that keep a lease have arrived, and a signal at each.
+        self.keeps = 0
+        self.kept = threading.Condition(self.lock)
         master = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -113,12 +116,19 @@ class StandInMaster:
                 return 503, {"code": "failed", "error": "the answer was lost"}
             return 202, self._waiting(made)
 
+    def wait_for_keeps(self, count):
+        with self.lock:
+            return self.kept.wait_for(lambda: self.keeps >= count, timeout=10)
+
     def get(self, path):
         with self.lock:
             self.requests.append(("GET", path, None))
             if self._unready():
                 return 503, {"code": "not-ready", "error": "the master is starting"}
             parsed = urlparse(path)
+            if parsed.path != "/demands" and not parsed.query:
+                self.keeps += 1
+                self.kept.notify_all()
             if parsed.path == "/demands":
                 return 200, {"items": [self._waiting(one) for one in self.demands.values()], "more": False}
             demand_id = int(parsed.path.rsplit("/", 1)[1])
@@ -173,7 +183,7 @@ class DemandTest(unittest.TestCase):
         self.master.close()
         self.tmp.cleanup()
 
-    def demands(self, pause_s=1.0, address=None):
+    def demands(self, pause_s=1.0, address=None, keep_s=3600):
         return demand.Demands(
             lambda: address or self.master.address,
             self.folder,
@@ -182,6 +192,7 @@ class DemandTest(unittest.TestCase):
             said=self.said.append,
             hold_ms=10,
             pause_s=pause_s,
+            keep_s=keep_s,
         )
 
     def ledger(self):
@@ -224,11 +235,32 @@ class DemandTest(unittest.TestCase):
         held.give_back()
         (_, path, body), = self.master.asked("POST")
         self.assertEqual(path, "/demands")
-        self.assertEqual(set(body), {"serviceName", "count", "workKey", "ref"})
+        self.assertEqual(set(body), {"serviceName", "count", "workKey", "ref", "leaseMs"})
+        self.assertEqual(body["leaseMs"], 30_000)
         self.assertEqual(body["serviceName"], "ear")
         self.assertEqual(body["count"], 1)
         self.assertTrue(body["workKey"].startswith("ear:listen:"))
         self.assertEqual(body["ref"], "ear listens to a file")
+
+    def test_the_lease_is_kept_from_the_grant_until_the_demand_is_given_back(self):
+        held = self.demands(keep_s=0.01).ask("ear", "ear listens to a file")
+        self.addCleanup(held.given.set)
+        held.wait()
+        self.assertTrue(self.master.wait_for_keeps(self.master.keeps + 2))
+        held.give_back()
+        held.keeper.join(timeout=10)
+        self.assertFalse(held.keeper.is_alive())
+
+    def test_a_read_that_fails_does_not_end_the_keeping(self):
+        held = self.demands(keep_s=0.01).ask("ear", "ear listens to a file")
+        self.addCleanup(held.given.set)
+        held.wait()
+        with self.master.lock:
+            self.master.unready = 1
+            before = self.master.keeps
+        self.assertTrue(self.master.wait_for_keeps(before + 2))
+        self.assertEqual(self.master.unready, 0)
+        held.give_back()
 
     def test_each_call_asks_with_a_work_key_of_its_own(self):
         demands = self.demands()

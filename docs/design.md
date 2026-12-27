@@ -88,6 +88,9 @@ through the slot calls it by the slot's name.
   master cannot be reached, the call waits and asks again. A master that no longer holds the demand,
   one restarted, is asked a new one. Once the card is granted, the call runs on the node the card
   names.
+- **The demand carries a lease of 30 seconds,** and the call keeps it: from the asking until the
+  give-back it reads the demand every 10 seconds, apart from its waiting and its work on the node. A
+  call that dies stops reading, and the master gives its demand back once the lease has run.
 - **A request to the master has no timeout.** Each one ends at the master's answer, a refused or
   broken connection, or the master gone. Its connection carries the transport's keep-alive probes, so
   a master whose machine fell silent is told from one still working on the answer. A read of a waiting
