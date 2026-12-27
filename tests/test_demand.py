@@ -30,6 +30,8 @@ class StandInMaster:
         self.waiting_reads = 0
         # How many requests of any kind are answered 503 before the master serves again.
         self.unready = 0
+        # How many answers are cut off short of the length they declare.
+        self.cut = 0
         # Whether the next ask is answered 503 though the demand was made.
         self.lose_next_answer = False
         self.no_place = False
@@ -55,6 +57,11 @@ class StandInMaster:
                     self.send_header("content-type", "application/json")
                 self.send_header("content-length", str(len(data)))
                 self.end_headers()
+                with master.lock:
+                    cut, master.cut = master.cut > 0, max(master.cut - 1, 0)
+                if cut:
+                    self.close_connection = True
+                    data = data[: len(data) // 2]
                 self.wfile.write(data)
 
             def refused(self):
@@ -260,6 +267,11 @@ class DemandTest(unittest.TestCase):
             before = self.master.keeps
         self.assertTrue(self.master.wait_for_keeps(before + 2))
         self.assertEqual(self.master.unready, 0)
+        with self.master.lock:
+            self.master.cut = 1
+            before = self.master.keeps
+        self.assertTrue(self.master.wait_for_keeps(before + 2))
+        self.assertEqual(self.master.cut, 0)
         held.give_back()
 
     def test_each_call_asks_with_a_work_key_of_its_own(self):

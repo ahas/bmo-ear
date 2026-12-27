@@ -142,11 +142,12 @@ class Master:
             # The filler of a slot is sent the key, so no redirect of its is followed.
             request = urllib.request.Request(self.address + path, data=data, method=method, headers=headers)
             try:
-                with _OPENER.open(request) as answer:
-                    return answer.status, answer.read()
-            except urllib.error.HTTPError as why:
-                return why.code, why.read()
-            except (urllib.error.URLError, OSError, ValueError) as why:
+                try:
+                    with _OPENER.open(request) as answer:
+                        return answer.status, answer.read()
+                except urllib.error.HTTPError as why:
+                    return why.code, why.read()
+            except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as why:
                 raise Unreached(f"the card master at {self.address} was not reached: {why}") from why
 
         status, read = send(self.identity.key)
