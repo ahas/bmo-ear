@@ -8,7 +8,7 @@ name = "bmo-ear"
 languages = []
 
 [check]
-quick = ["korean", "personal-data"]
+quick = ["korean", "personal-data", "tailored"]
 personal_data_allowed = ["dev@ahas.io"]
 korean_ledger = "korean-ledger.json"
 
